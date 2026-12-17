@@ -13,6 +13,7 @@ import java.time.Duration;
 import java.util.List;
 
 @Configuration
+@Profile("!domains | books")
 public class        BibliographicConfiguration {
     @Bean
     BibliographicTransport bibliographicTransport(

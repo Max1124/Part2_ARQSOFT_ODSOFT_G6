@@ -1,0 +1,136 @@
+name: part2-lms
+x-domain: &domain
+  image: part2-lms-domain:local
+  restart: unless-stopped
+  environment: &environment
+    DOMAIN_NAME: books
+    SPRING_PROFILES_ACTIVE: domains,books
+    RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-lms-local-demo}
+    JAVA_TOOL_OPTIONS: -Xms64m -Xmx256m
+    LMS_LIBRARIAN_PASSWORD: ${LMS_LIBRARIAN_PASSWORD:-DemoLocal!123}
+    LMS_ADMIN_PASSWORD: ${LMS_ADMIN_PASSWORD:-AdminLocal!123}
+  depends_on:
+    rabbitmq:
+      condition: service_healthy
+  healthcheck:
+    test: [CMD, curl, -fsS, 'http://localhost:8080/api/system/health']
+    interval: 5s
+    timeout: 5s
+    retries: 60
+    start_period: 60s
+services:
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    environment:
+      RABBITMQ_DEFAULT_USER: lms
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-lms-local-demo}
+    ports: ['127.0.0.1:5672:5672', '127.0.0.1:15672:15672']
+    volumes: [rabbit-domain-data:/var/lib/rabbitmq]
+    healthcheck:
+      test: [CMD, rabbitmq-diagnostics, -q, check_port_connectivity]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+    restart: unless-stopped
+  books:
+    <<: *domain
+    build:
+      context: .
+      target: domain
+    environment:
+      <<: *environment
+      BIBLIOGRAPHIC_SOURCES: ${BIBLIOGRAPHIC_SOURCES:-google-books,open-library}
+      BIBLIOGRAPHIC_TIMEOUT_MS: ${BIBLIOGRAPHIC_TIMEOUT_MS:-10000}
+      GOOGLE_BOOKS_API_KEY: ${GOOGLE_BOOKS_API_KEY:-}
+    ports: ['127.0.0.1:8081:8080']
+    volumes: [books-data:/data]
+  authors:
+    <<: *domain
+    environment:
+      <<: *environment
+      DOMAIN_NAME: authors
+      SPRING_PROFILES_ACTIVE: domains,authors
+    ports: ['127.0.0.1:8082:8080']
+    volumes: [authors-data:/data]
+    depends_on:
+      books:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+  genres:
+    <<: *domain
+    environment:
+      <<: *environment
+      DOMAIN_NAME: genres
+      SPRING_PROFILES_ACTIVE: domains,genres
+    ports: ['127.0.0.1:8083:8080']
+    volumes: [genres-data:/data]
+    depends_on:
+      books:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+  readers:
+    <<: *domain
+    environment:
+      <<: *environment
+      DOMAIN_NAME: readers
+      SPRING_PROFILES_ACTIVE: domains,readers
+    ports: ['127.0.0.1:8084:8080']
+    volumes: [readers-data:/data]
+    depends_on:
+      books:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+  lending:
+    <<: *domain
+    environment:
+      <<: *environment
+      DOMAIN_NAME: lending
+      SPRING_PROFILES_ACTIVE: domains,lending
+      NOTIFICATION_CHECK_CRON: '0 */5 * * * *'
+    ports: ['127.0.0.1:8085:8080']
+    volumes: [lending-data:/data]
+    depends_on:
+      books:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+  users:
+    <<: *domain
+    image: part2-lms-users:local
+    build:
+      context: .
+      target: users
+    environment:
+      <<: *environment
+      DOMAIN_NAME: users
+      SPRING_PROFILES_ACTIVE: domains,users
+    ports: ['127.0.0.1:8086:8080']
+    volumes: [users-data:/data]
+  gateway:
+    image: nginx:1.27-alpine
+    ports: ['127.0.0.1:8080:80']
+    volumes: ['./microservices/nginx.conf:/etc/nginx/conf.d/default.conf:ro']
+    depends_on:
+      books: {condition: service_healthy}
+      authors: {condition: service_healthy}
+      genres: {condition: service_healthy}
+      readers: {condition: service_healthy}
+      lending: {condition: service_healthy}
+      users: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1/health']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+volumes:
+  rabbit-domain-data:
+  books-data:
+  authors-data:
+  genres-data:
+  readers-data:
+  lending-data:
+  users-data:

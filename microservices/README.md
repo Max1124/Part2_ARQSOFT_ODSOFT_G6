@@ -1,0 +1,144 @@
+# Part 2 — Books, Authors, Genres, Readers, Lending e Users/Auth
+
+## Arranque rápido
+
+Abre Docker Desktop. Na raiz deste projeto, no PowerShell, executa
+
+```powershell
+cd C:\Users\User\source\repos\Part2_ARQSOFT_ODSOFT_G6
+docker compose -f compose.yaml -f compose.demo.yaml build
+docker compose -f compose.yaml -f compose.demo.yaml up -d --no-build --remove-orphans --wait --wait-timeout 420
+```
+
+A primeira construção descarrega Java, Maven, RabbitMQ e dependências. A demo prepara um bibliotecário, um administrador, o autor Robert C. Martin e o género Computers. Os dados pertencem a volumes exclusivos da demo.
+
+## Serviços e propriedade dos dados
+
+- **Books**, porta 8081. Livros, pesquisa por ISBN, Google Books/Open Library, merge e correspondências confirmadas. É o único serviço que cria ou altera livros.
+- **Authors**, porta 8082. Autores, biografias e fotografias dos autores.
+- **Genres**, porta 8083. Géneros e proteção das referências usadas por livros e interesses de leitores.
+- **Readers**, porta 8084. Perfis, contactos, consentimentos, interesses e preferências de notificação. A criação e alteração de credenciais é delegada a Users/Auth.
+- **Lending**, porta 8085. Empréstimos, renovações, devoluções, multas, políticas e execução das notificações de vencimento.
+- **Users/Auth**, porta 8086. Contas, hashes de palavras-passe, permissões e emissão de JWT.
+- **Gateway**, porta 8080. Encaminha os endpoints existentes para o serviço responsável.
+- **RabbitMQ**, portas 5672 e 15672. É o message broker.
+
+Cada domínio executa num processo Java próprio com um ficheiro H2 persistente e um volume `/data` diferente. A aplicação reutiliza os pacotes, regras e testes Java do projeto original, com perfis de serviço que selecionam os controladores e impõem a propriedade das alterações. Os cinco serviços de domínio reutilizam a mesma imagem Java configurada para cada área. Users/Auth tem uma imagem própria com a chave privada. Os restantes recebem apenas a chave pública.
+
+As bases locais mantêm as tabelas JPA do modelo existente e projeções de dados recebidos por eventos para preservar as consultas e estatísticas existentes. Por exemplo, Lending tem cópias locais dos livros e dos leitores. Essas cópias são atualizadas pelos receivers. Os serviços não abrem ligações às bases dos outros serviços. O adapter `DomainSnapshots` traduz os contratos v1 para as tabelas das projeções. A propriedade dos dados e as APIs de escrita são exclusivas do respetivo domínio.
+
+## Publishers, receivers e contratos
+
+Referência consultada do professor `https://bitbucket.org/nunopsilva/lms-books`, revisão `53be5800ef8f19678513f0f7c58ead2533311511`. Foram usados os conceitos de exchange, bindings, publisher com `RabbitTemplate` e receiver com `@RabbitListener`.
+
+- `DomainWriteAspect` envolve as alterações dos serviços existentes e a gravação da outbox na mesma transação local. Também serializa a atribuição dos números de leitor/empréstimo dentro de cada domínio.
+- `DomainEventsPublisher` publica no topic exchange `LMS.events`, com routing keys como `authors.author.changed.v1`, `books.book.changed.v1` e `lending.lending.changed.v1`.
+- Cada domínio tem uma queue durável `lms.<domínio>.events.v1`, subscrita aos eventos dos outros domínios. O historial de eventos públicos fica guardado na outbox para replay.
+- `DomainEventsReceiver` valida o contrato e guarda uma inbox durável antes de confirmar a mensagem.
+- `DomainInboxProcessor` aplica as projeções em transações locais. Eventos com dependências ainda em falta aguardam na inbox. O identificador do evento e a revisão por agregado impedem alterações por duplicados e versões antigas.
+- Mensagens inválidas vão para `lms.<domínio>.dead.v1` através de `LMS.dead`.
+- Credenciais são comandos ponto a ponto entre Readers e Users/Auth, através de `LMS.accounts`. A palavra-passe não aparece no historial de eventos. Nas projeções de contas existe apenas um marcador de credenciais geridas por Users/Auth.
+- As referências de géneros são confirmadas por comandos em `LMS.references`. Genres conserva reservas idempotentes e rejeita a eliminação de géneros com referências ativas ou pendentes. Eventos posteriores eliminam reservas antigas após uma mudança de género/interesses confirmada pelo serviço de origem.
+
+A entrega de eventos é pelo menos uma vez, com confirmações do broker, outbox, inbox e processamento idempotente. As projeções são eventualmente consistentes. Uma criação pode demorar alguns instantes a aparecer noutro domínio. A pesquisa por ISBN e o merge executam dentro de Books.
+
+## Verificação automática
+
+```powershell
+powershell -ExecutionPolicy Bypass -File microservices/verify.ps1
+```
+
+O script constrói as imagens, arranca o conjunto e verifica seis volumes distintos. Em seguida executa pedidos HTTP reais através do gateway e testa
+
+- Login e validação de JWT nos seis serviços.
+- Exclusividade das APIs de cada domínio e credenciais apenas em Users/Auth.
+- Pesquisa por ISBN e merge, confirmação de autor, registo e rejeição de duplicados.
+- Criação/alteração de autores e géneros, projeções em Books e rejeição da eliminação de um género usado.
+- Criação de conta e perfil de leitor, empréstimo, renovação, rejeição de versão antiga e devolução.
+- Propagação da alteração do título para Lending e atualização de palavra-passe em Users/Auth.
+- Queue durável quando Books é interrompido, recuperação de eventos, gravação em outbox com RabbitMQ interrompido, replay idempotente e persistência após reiniciar os seis serviços.
+- Rejeição de eventos antigos, envio de contratos inválidos para dead letter e registo de livro em simultâneo com eliminação do género.
+
+Os serviços interrompidos são reiniciados em blocos `finally`. A demo fica disponível no fim. O teste usa nomes e ISBNs adicionais únicos para permitir execuções repetidas sem apagar dados. Os livros e leitores criados durante o teste ficam na demo.
+
+Para verificar a persistência, o script recria os contentores mantendo os seis volumes de dados.
+
+A demo usa respostas HTTP controladas de Google Books/Open Library no contentor `providers`. RabbitMQ, os seis serviços, a autenticação e as seis bases de dados são reais. O modo com fontes públicas está descrito abaixo.
+
+## Postman
+
+Importa `microservices/Part2.postman_collection.json`. A coleção usa `http://localhost:8080`, guarda automaticamente os tokens e copia os números do autor, leitor e empréstimo entre pedidos.
+
+1. Faz login com `POST /api/public/login`, raw JSON `{"username":"demo@example.com","password":"DemoLocal!123"}`. O JWT vem no header `Authorization` da resposta. Configura Bearer Token nos outros pedidos.
+2. Pesquisa `GET /api/bibliographic/9780132350884`. O gateway encaminha para Books. Mostra o título do Google Books e a descrição preenchida pela Open Library na demo.
+3. Procura o autor com `GET /api/authors?name=Robert%20C.%20Martin`. Este pedido é atendido por Authors. Copia `authorNumber`.
+4. Confirma o autor com `PUT /api/bibliographic/9780132350884/author-confirmations`, raw JSON `{"source":"google-books","externalName":"Robert C. Martin","authorId":1}`. Substitui `1` pelo número obtido.
+5. Regista com `POST /api/bibliographic/9780132350884/registration`, raw JSON `{}`. Dá 201 na primeira gravação, ou 409 se o verificador já criou esse livro. Um ISBN válido sem dados nem overrides devolve 422 e `needs`.
+6. Cria o leitor com `POST /api/readers`, Body form-data ou x-www-form-urlencoded. Usa `username`, `password`, `fullName`, `birthDate` no formato `2000-01-01`, `phoneNumber` válido, `gdpr=true` e `interestList=Computers`. Recebes `readerNumber`.
+7. Espera a propagação para Lending. Usa `POST /api/lendings`, raw JSON `{"isbn":"9780132350884","readerNumber":"2026/1"}`, substituindo o número. O bibliotecário cria o empréstimo.
+8. Faz login do leitor e usa esse token em `GET /api/lendings/<ano>/<número>`. Copia o ETag. Renova com `POST /api/lendings/<ano>/<número>/renewal` e header `If-Match` com esse ETag. Usa o ETag novo para devolver com `PATCH /api/lendings/<ano>/<número>`, raw JSON `{"commentary":"Devolvido na demonstração"}`.
+
+Se um pedido dependente devolver 404 imediatamente após uma criação noutro serviço, aguarda a aplicação dos eventos e repete. O verificador automático espera pela convergência.
+
+## Observar os eventos
+
+Abre `http://localhost:15672` com utilizador `lms` e password `lms-local-demo`. Observa `LMS.events` e as seis queues `lms.books.events.v1`, `lms.authors.events.v1`, `lms.genres.events.v1`, `lms.readers.events.v1`, `lms.lending.events.v1` e `lms.users.events.v1`. Uma queue vazia pode indicar que o receiver já consumiu as mensagens.
+
+O teste de contratos deixa uma mensagem de versão inválida nas queues `.dead.v1`, como evidência da rejeição.
+
+```powershell
+docker compose -f compose.yaml -f compose.demo.yaml logs -f books authors genres readers lending users
+docker compose -f compose.yaml -f compose.demo.yaml stop books
+```
+
+Altera um autor na API enquanto Books está parado. A queue de Books acumula o evento. Arranca o serviço e observa a atualização na resposta de um livro desse autor
+
+```powershell
+docker compose -f compose.yaml -f compose.demo.yaml start books
+```
+
+Usa o token do bibliotecário para consultar `http://localhost:8081/api/system/status`, até à porta 8086, para ver a identidade de cada base, contadores da inbox/outbox, contagem de credenciais e disponibilidade da chave privada. O administrador pode pedir `POST /api/system/replay` diretamente em cada serviço para republicar o seu historial. As mensagens repetidas são ignoradas pelos receivers.
+
+## Usar as fontes bibliográficas públicas
+
+Para trocar de modo, para a demo com os seus dois ficheiros Compose. Depois arranca a composição base
+
+```powershell
+docker compose -f compose.yaml -f compose.demo.yaml down
+$env:GOOGLE_BOOKS_API_KEY = '<chave local>'
+docker compose build
+docker compose up -d --no-build --remove-orphans --wait --wait-timeout 420
+```
+
+Em modo normal, Authors e Genres começam sem os registos de exemplo. Os volumes são separados dos volumes da demo. Users/Auth prepara as contas locais `demo@example.com` e `admin@example.com`. As palavras-passe podem ser fornecidas através de `LMS_LIBRARIAN_PASSWORD` e `LMS_ADMIN_PASSWORD` antes do primeiro arranque. Os defaults locais são `DemoLocal!123` e `AdminLocal!123`. Alterar a variável após criar as contas não altera automaticamente a palavra-passe guardada na base.
+
+`BIBLIOGRAPHIC_SOURCES` escolhe e ordena as fontes de Books. `BIBLIOGRAPHIC_TIMEOUT_MS` configura o timeout por fonte. Depois de alterar variáveis, executa `docker compose up -d books` para recriar o contentor. As APIs públicas podem falhar ou devolver metadados incorretos, como já aconteceu no projeto original. O bibliotecário pode enviar os overrides no JSON do registo.
+
+## Parar e preservar dados
+
+```powershell
+docker compose -f compose.yaml -f compose.demo.yaml down
+```
+
+Os volumes preservam os dados. `down -v` elimina os volumes deste projeto e deve ser usado apenas quando pretendes apagar esses dados locais. O banco antigo do monólito não é importado automaticamente nem eliminado. Uma migração de dados históricos precisa de um procedimento de importação por proprietário seguido de replay.
+
+## Limites de deployment
+
+- O código Java e os modelos das projeções são partilhados no monorepo. Uma evolução incompatível do contrato exige atualizar e versionar os adapters dos receivers.
+- A composição local usa uma instância H2 por domínio. Escalar cada domínio para várias instâncias requer um servidor de base de dados desse domínio e adaptar os upserts H2 para o respetivo motor.
+- Os eventos públicos e as inboxes são retidos para replay e auditoria. Um deployment prolongado exige uma política de retenção e backups.
+- Uma interrupção entre a reserva de género e o commit do serviço de origem pode deixar uma reserva pendente. A reserva conserva a proteção contra eliminação. Repetir a alteração com sucesso permite reconciliar as reservas através do evento de origem. Antes de uma limpeza administrativa de reservas abandonadas, é necessário confirmar o estado no proprietário do livro/leitor.
+- As fotografias pertencem ao volume do serviço responsável. Os eventos transportam metadados e referências, sem os ficheiros.
+- As notificações são executadas em Lending com os canais e políticas originais. A demo desativa o agendamento. No modo normal, configura os endereços SMTP/SMS/webhook acessíveis a partir do contentor.
+- Os Jenkinsfiles antigos continuam orientados ao deployment anterior. Este trabalho entrega execução e testes via Docker Compose. A publicação das novas imagens por Jenkins requer uma alteração própria.
+- Os endereços são publicados apenas em localhost. As credenciais e chaves do projeto servem esta demonstração local.
+
+## Verificação realizada em 17 de dezembro de 2026
+
+- Regressão Maven da seleção `*Test` — 607 casos, zero falhas, erros ou casos ignorados.
+- Suite bibliográfica `*Test` e `*IT` — 60 casos, zero falhas, erros ou casos ignorados. Há sobreposição com a regressão anterior.
+- Verificador dos seis domínios executado na pasta `C:\Users\User\source\repos\Part2_ARQSOFT_ODSOFT_G6` — fluxo HTTP completo, seis volumes distintos, contratos, replay, outbox durante paragem do broker, recuperação do receiver e persistência após recriação passaram.
+- Teste concorrente — registo de livro e eliminação de género em simultâneo preservaram a integridade, sem livro parcialmente gravado.
+- Foram corrigidos dois problemas anteriores necessários aos fluxos completos. A criação de utilizadores codificava uma palavra-passe já codificada, impedindo o login. Livros sem descrição podiam causar uma exceção ao ser novamente lidos da base de dados. Os testes agora verificam a palavra-passe original e a descrição opcional.
+
+As respostas de Google Books/Open Library foram fixtures HTTP nesta verificação. Os seis processos Java, gateway, RabbitMQ e bases de dados são reais. As fontes públicas e o deployment Azure/Jenkins exigem verificações próprias.

@@ -11,14 +11,15 @@ import pt.psoft.g1.psoftg1.exceptions.ConflictException;
 import java.util.*;
 
 @Service
+@org.springframework.context.annotation.Profile("!domains | books")
 public class BibliographicRegistrationService {
-    private final BibliographicService lookup;
+    private final BibliographicLookup lookup;
     private final CatalogueMatcher matcher;
     private final BookService books;
     private final BookRepository repository;
 
     public BibliographicRegistrationService(
-            BibliographicService lookup,
+            BibliographicLookup lookup,
             CatalogueMatcher matcher,
             BookService books,
             BookRepository repository) {

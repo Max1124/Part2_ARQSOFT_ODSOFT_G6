@@ -68,8 +68,6 @@ public class SecurityConfig {
     @Value("${jwt.public.key}")
     private RSAPublicKey rsaPublicKey;
 
-    @Value("${jwt.private.key}")
-    private RSAPrivateKey rsaPrivateKey;
 
     @Value("${springdoc.api-docs.path}")
     private String restApiDocPath;
@@ -110,6 +108,8 @@ public class SecurityConfig {
         http.authorizeHttpRequests()
                 // Swagger endpoints must be publicly accessible
                 .requestMatchers("/").permitAll().requestMatchers(format("%s/**", restApiDocPath)).permitAll()
+                .requestMatchers("/api/system/health").permitAll()
+                .requestMatchers("/api/system/**").hasAnyRole(Role.ADMIN, Role.LIBRARIAN)
                 .requestMatchers(format("%s/**", swaggerPath)).permitAll()
                 // Our public endpoints
                 .requestMatchers("/api/public/**").permitAll() // public assets & end-points
@@ -187,8 +187,9 @@ public class SecurityConfig {
 
     // Used by JwtAuthenticationProvider to generate JWT tokens
     @Bean
-    public JwtEncoder jwtEncoder() {
-        final JWK jwk = new RSAKey.Builder(this.rsaPublicKey).privateKey(this.rsaPrivateKey).build();
+    @org.springframework.context.annotation.Profile("!domains | users")
+    public JwtEncoder jwtEncoder(@Value("${jwt.private.key}") RSAPrivateKey privateKey) {
+        final JWK jwk = new RSAKey.Builder(this.rsaPublicKey).privateKey(privateKey).build();
         final JWKSource<SecurityContext> jwks = new ImmutableJWKSet<>(new JWKSet(jwk));
         return new NimbusJwtEncoder(jwks);
     }

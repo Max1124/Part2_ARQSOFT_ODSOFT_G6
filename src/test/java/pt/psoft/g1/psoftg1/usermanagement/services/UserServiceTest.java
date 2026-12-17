@@ -4,7 +4,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -26,14 +25,13 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 /**
- * Class SUT: UserService. Repositories and the password encoder are doubles, so only the service rules are under test.
+ * UserService with repository doubles and the real User factory/password rule.
  */
 class UserServiceTest {
     private static final String USERNAME = "ana@example.com";
     private final UserRepository users = mock(UserRepository.class);
     private final ForbiddenNameRepository forbiddenNames = mock(ForbiddenNameRepository.class);
-    private final PasswordEncoder encoder = mock(PasswordEncoder.class);
-    private final UserService service = new UserService(users, mock(EditUserMapper.class), forbiddenNames, encoder);
+    private final UserService service = new UserService(users, mock(EditUserMapper.class), forbiddenNames);
 
     private static CreateUserRequest request(String name, String role) {
         final CreateUserRequest request = new CreateUserRequest(USERNAME, name, "Passw0rd!123");
@@ -48,14 +46,12 @@ class UserServiceTest {
     @Test
     void createEncodesThePasswordAndSaves() {
         when(users.findByUsername(USERNAME)).thenReturn(Optional.empty());
-        when(encoder.encode(anyString())).thenReturn("$2a$10$EncodedHashValue");
         when(users.save(any())).thenAnswer(i -> i.getArgument(0));
 
         final User user = service.create(request("Ana Maria", "READER"));
 
         assertThat(user).isInstanceOf(Reader.class);
-        verify(encoder).encode("Passw0rd!123");
-        assertThat(new BCryptPasswordEncoder().matches("$2a$10$EncodedHashValue", user.getPassword())).isTrue();
+        assertThat(new BCryptPasswordEncoder().matches("Passw0rd!123", user.getPassword())).isTrue();
     }
 
     @Test

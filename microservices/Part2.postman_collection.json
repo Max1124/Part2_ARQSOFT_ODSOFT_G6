@@ -1,0 +1,371 @@
+{
+  "info": {
+    "name": "Part2 — Books, Authors, Genres, Readers, Lending e Users/Auth",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "isbn",
+      "value": "9780132350884"
+    },
+    {
+      "key": "readerEmail",
+      "value": "postman-reader@example.com"
+    },
+    {
+      "key": "readerPassword",
+      "value": "ReaderLocal!123"
+    }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "01 Login bibliotecário (Users/Auth)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/public/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"demo@example.com\",\n  \"password\": \"DemoLocal!123\"\n}"
+        },
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Login 200', () => pm.response.to.have.status(200));",
+              "pm.collectionVariables.set('token', pm.response.headers.get('Authorization').replace(/^Bearer /,''));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 Procurar Robert C. Martin (Authors)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/authors?name=Robert%20C.%20Martin"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const b = pm.response.json();",
+              "const rows = Array.isArray(b) ? b : Object.values(b).find(Array.isArray);",
+              "const a = rows.find(a => a.name === 'Robert C. Martin');",
+              "if(a) pm.collectionVariables.set('authorId', a.authorNumber);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 Consultar géneros (Genres)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/genres"
+      }
+    },
+    {
+      "name": "04 Procurar ISBN e combinar fontes (Books)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/bibliographic/{{isbn}}"
+      }
+    },
+    {
+      "name": "05 Confirmar autor no catálogo (Books)",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/bibliographic/{{isbn}}/author-confirmations",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"source\": \"google-books\",\n  \"externalName\": \"Robert C. Martin\",\n  \"authorId\": \"{{authorId}}\"\n}"
+        }
+      }
+    },
+    {
+      "name": "06 Registar livro pelo ISBN (Books)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/bibliographic/{{isbn}}/registration",
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      }
+    },
+    {
+      "name": "07 Consultar livro (Books)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/books/{{isbn}}"
+      }
+    },
+    {
+      "name": "08 Criar leitor e conta (Readers → Users/Auth)",
+      "request": {
+        "method": "POST",
+        "auth": {
+          "type": "noauth"
+        },
+        "url": "{{baseUrl}}/api/readers",
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": [
+            {
+              "key": "username",
+              "value": "{{readerEmail}}",
+              "type": "text"
+            },
+            {
+              "key": "password",
+              "value": "{{readerPassword}}",
+              "type": "text"
+            },
+            {
+              "key": "fullName",
+              "value": "Postman Reader",
+              "type": "text"
+            },
+            {
+              "key": "birthDate",
+              "value": "2000-01-01",
+              "type": "text"
+            },
+            {
+              "key": "phoneNumber",
+              "value": "912345678",
+              "type": "text"
+            },
+            {
+              "key": "gdpr",
+              "value": "true",
+              "type": "text"
+            },
+            {
+              "key": "interestList",
+              "value": "Computers",
+              "type": "text"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('readerEmail', 'postman-' + pm.variables.replaceIn('{{$guid}}') + '@example.com');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if(pm.response.code===201) pm.collectionVariables.set('readerNumber', pm.response.json().readerNumber);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "09 Login leitor (Users/Auth)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/public/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"{{readerEmail}}\",\n  \"password\": \"{{readerPassword}}\"\n}"
+        },
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if(pm.response.code===200) pm.collectionVariables.set('readerToken', pm.response.headers.get('Authorization').replace(/^Bearer /,''));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10 Criar empréstimo (Lending)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/lendings",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"isbn\": \"{{isbn}}\",\n  \"readerNumber\": \"{{readerNumber}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if(pm.response.code===201) { pm.collectionVariables.set('lendingNumber', pm.response.json().lendingNumber); pm.collectionVariables.set('lendingEtag', pm.response.headers.get('ETag')); }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11 Consultar empréstimo como leitor (Lending)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/lendings/{{lendingNumber}}",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{readerToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if(pm.response.code===200) pm.collectionVariables.set('lendingEtag', pm.response.headers.get('ETag'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "12 Renovar empréstimo (Lending)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "If-Match",
+            "value": "{{lendingEtag}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/lendings/{{lendingNumber}}/renewal",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{readerToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if(pm.response.code===200) pm.collectionVariables.set('lendingEtag', pm.response.headers.get('ETag'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "13 Devolver livro (Lending)",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "If-Match",
+            "value": "{{lendingEtag}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/lendings/{{lendingNumber}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"commentary\": \"Devolvido na apresentação.\"\n}"
+        },
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{readerToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

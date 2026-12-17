@@ -35,6 +35,7 @@ import java.util.List;
 import java.util.Objects;
 
 @Tag(name = "Lendings", description = "Endpoints for managing Lendings")
+@org.springframework.context.annotation.Profile("!domains | lending")
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/lendings")

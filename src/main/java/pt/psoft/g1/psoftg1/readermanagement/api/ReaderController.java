@@ -49,6 +49,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 @Tag(name = "Readers", description = "Endpoints to manage readers")
+@org.springframework.context.annotation.Profile("!domains | readers")
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/readers")

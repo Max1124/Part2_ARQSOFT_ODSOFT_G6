@@ -36,6 +36,7 @@ import java.util.Optional;
 
 
 @Tag(name = "Author", description = "Endpoints for managing Authors")
+@org.springframework.context.annotation.Profile("!domains | authors")
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/authors")

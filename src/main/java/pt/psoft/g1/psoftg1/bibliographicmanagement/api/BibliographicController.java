@@ -13,6 +13,7 @@ import pt.psoft.g1.psoftg1.bookmanagement.api.BookViewMapper;
 import java.net.URI;
 import java.util.List;
 
+@org.springframework.context.annotation.Profile("!domains | books")
 @RestController
 @RequestMapping("/api/bibliographic")
 @RolesAllowed("LIBRARIAN")

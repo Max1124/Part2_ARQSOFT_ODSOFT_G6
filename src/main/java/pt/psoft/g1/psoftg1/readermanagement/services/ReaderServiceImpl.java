@@ -31,11 +31,16 @@ public class ReaderServiceImpl implements ReaderService {
     private final GenreRepository genreRepo;
     private final ForbiddenNameRepository forbiddenNameRepository;
     private final PhotoRepository photoRepository;
+    private ReaderAccountGateway accounts;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAccountGateway(ReaderAccountGateway accounts) { this.accounts = accounts; }
 
 
     @Override
     public ReaderDetails create(CreateReaderRequest request, String photoURI) {
-        if (userRepo.findByUsername(request.getUsername()).isPresent()) {
+        if (accounts == null && userRepo.findByUsername(request.getUsername()).isPresent()
+                || accounts != null && readerRepo.findByUsername(request.getUsername()).isPresent()) {
             throw new ConflictException("Username already exists!");
         }
 
@@ -72,8 +77,13 @@ public class ReaderServiceImpl implements ReaderService {
         int count = readerRepo.getCountFromCurrentYear();
         Reader reader = readerMapper.createReader(request);
         ReaderDetails rd = readerMapper.createReaderDetails(count+1, reader, request, photoURI, interestList);
-
-        userRepo.save(reader);
+        if (accounts == null) {
+            userRepo.save(reader);
+        } else {
+            // Validate reader data before creating the account. Retrying an interrupted creation is idempotent in Users.
+            reader = accounts.register(request);
+            rd = readerMapper.createReaderDetails(count+1, reader, request, photoURI, interestList);
+        }
         return readerRepo.save(rd);
     }
 
@@ -111,9 +121,20 @@ public class ReaderServiceImpl implements ReaderService {
             request.setPhoto(null);
         }
 
+        if (accounts != null) {
+            // Validate all local fields before sending the account change to its owner.
+            new ReaderDetails(1, readerDetails.getReader(),
+                    request.getBirthDate() == null ? readerDetails.getBirthDate().getBirthDate().toString() : request.getBirthDate(),
+                    request.getPhoneNumber() == null ? readerDetails.getPhoneNumber() : request.getPhoneNumber(),
+                    true, request.getMarketing(), request.getThirdParty(), null, interestList);
+            if (readerDetails.getVersion() != desiredVersion) throw new ConflictException("Provided version does not match latest version");
+            accounts.update(id, request);
+            request.setUsername(null);
+            request.setPassword(null);
+            request.setFullName(null);
+        }
         readerDetails.applyPatch(desiredVersion, request, photoURI, interestList);
-
-        userRepo.save(readerDetails.getReader());
+        if (accounts == null) userRepo.save(readerDetails.getReader());
         return readerRepo.save(readerDetails);
     }
 

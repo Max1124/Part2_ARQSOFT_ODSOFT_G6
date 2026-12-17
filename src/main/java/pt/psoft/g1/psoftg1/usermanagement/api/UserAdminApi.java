@@ -41,6 +41,7 @@ import java.util.List;
  *
  */
 @Tag(name = "UserAdmin")
+@org.springframework.context.annotation.Profile("!domains | users")
 @RestController
 @RequestMapping(path = "api/admin/users")
 @RolesAllowed(Role.ADMIN)

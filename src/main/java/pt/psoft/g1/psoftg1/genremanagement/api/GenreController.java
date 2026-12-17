@@ -16,6 +16,7 @@ import pt.psoft.g1.psoftg1.shared.api.ListResponse;
 import pt.psoft.g1.psoftg1.shared.services.SearchRequest;
 
 @Tag(name = "Genres", description = "Endpoints for managing Genres")
+@org.springframework.context.annotation.Profile("!domains | genres")
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/genres")

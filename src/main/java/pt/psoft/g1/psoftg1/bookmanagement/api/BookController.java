@@ -38,6 +38,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 @Tag(name = "Books", description = "Endpoints for managing Books")
+@org.springframework.context.annotation.Profile("!domains | books")
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/books")

@@ -56,10 +56,13 @@ import lombok.RequiredArgsConstructor;
  *
  */
 @Tag(name = "Authentication")
+@org.springframework.context.annotation.Profile("!domains | users")
 @RestController
 @RequiredArgsConstructor
 @RequestMapping(path = "api/public")
 public class AuthApi {
+    @org.springframework.beans.factory.annotation.Value("${domain.auth.public-reader-only:false}")
+    private boolean publicReaderOnly;
 
 	private final AuthenticationManager authenticationManager;
 
@@ -105,6 +108,7 @@ public class AuthApi {
 	 */
 	@PostMapping("register")
 	public UserView register(@RequestBody @Valid final CreateUserRequest request) {
+		if (publicReaderOnly) request.setRole(pt.psoft.g1.psoftg1.usermanagement.model.Role.READER);
 		final var user = userService.create(request);
 		return userViewMapper.toUserView(user);
 	}

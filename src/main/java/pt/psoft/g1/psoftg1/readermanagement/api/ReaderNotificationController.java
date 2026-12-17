@@ -19,6 +19,7 @@ import pt.psoft.g1.psoftg1.usermanagement.services.UserService;
 
 /** Reader notification preferences at runtime (US8, QAS6); the reader changes only their own choice. */
 @Tag(name = "Readers", description = "Endpoints to manage readers")
+@org.springframework.context.annotation.Profile("!domains | readers")
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/readers/notification-channels")

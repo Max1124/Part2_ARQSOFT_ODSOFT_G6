@@ -1,0 +1,53 @@
+services:
+  providers:
+    image: python:3.12-alpine
+    command: [python, /demo/providers.py]
+    volumes: ['./microservices/providers.py:/demo/providers.py:ro']
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  rabbitmq:
+    volumes: [rabbit-domain-demo-data:/var/lib/rabbitmq]
+  books:
+    environment:
+      DOMAIN_DEMO: 'true'
+      BIBLIOGRAPHIC_GOOGLE_BOOKS_URL: http://providers:8000/google
+      BIBLIOGRAPHIC_OPEN_LIBRARY_URL: http://providers:8000/open-library
+    volumes: [books-demo-data:/data]
+    depends_on:
+      providers: {condition: service_healthy}
+  authors:
+    environment: {DOMAIN_DEMO: 'true'}
+    volumes: [authors-demo-data:/data]
+  genres:
+    environment: {DOMAIN_DEMO: 'true'}
+    volumes: [genres-demo-data:/data]
+  readers:
+    environment: {DOMAIN_DEMO: 'true'}
+    volumes: [readers-demo-data:/data]
+  lending:
+    environment: {DOMAIN_DEMO: 'true', NOTIFICATION_CHECK_CRON: '-'}
+    volumes: [lending-demo-data:/data]
+  users:
+    environment: {DOMAIN_DEMO: 'true'}
+    volumes: [users-demo-data:/data]
+  verify:
+    image: python:3.12-alpine
+    profiles: [verify]
+    command: [python, /demo/verify.py]
+    volumes: ['./microservices/verify.py:/demo/verify.py:ro', 'verification-state:/state']
+    environment:
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-lms-local-demo}
+    depends_on:
+      gateway: {condition: service_healthy}
+volumes:
+  rabbit-domain-demo-data:
+  books-demo-data:
+  authors-demo-data:
+  genres-demo-data:
+  readers-demo-data:
+  lending-demo-data:
+  users-demo-data:
+  verification-state:

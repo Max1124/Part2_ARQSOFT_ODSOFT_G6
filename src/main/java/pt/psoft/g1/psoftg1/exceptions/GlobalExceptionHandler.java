@@ -59,6 +59,11 @@ import lombok.NoArgsConstructor;
  */
 @ControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
+    @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
+    public ResponseEntity<ApiCallError<String>> handleServiceStatus(org.springframework.web.server.ResponseStatusException ex) {
+        String reason = ex.getReason() == null ? "Request could not be completed" : ex.getReason();
+        return ResponseEntity.status(ex.getStatusCode()).body(new ApiCallError<>(reason, List.of(reason)));
+    }
 
 	private final Logger logger = LogManager.getLogger();
 

@@ -4,7 +4,7 @@ import pt.psoft.g1.psoftg1.bookmanagement.model.Isbn;
 
 import java.util.*;
 
-public class BibliographicService {
+public class BibliographicService implements BibliographicLookup {
     private final List<BibliographicSource> sources;
     private final BibliographicMerge merge;
 
