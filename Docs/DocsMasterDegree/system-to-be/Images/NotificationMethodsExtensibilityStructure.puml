@@ -1,0 +1,39 @@
+@startuml
+title Notification methods extension point
+interface NotificationService
+class SMSNotificationService
+class EmailNotificationService
+class WebhookNotificationService
+
+class LendingServiceImpl
+class LendingRepository
+class "Setup composition\n(notifications)" as Composition
+
+interface ReaderRepository
+class SpringDataReaderRepositoryImpl
+
+class ReaderDetails {
+  PhoneNumber phoneNumber
+  chosen notification channels
+  WebhookUrl notificationWebhookUrl
+}
+class Reader {
+  String username
+}
+
+SMSNotificationService ..|> NotificationService
+EmailNotificationService ..|> NotificationService
+WebhookNotificationService ..|> NotificationService
+SpringDataReaderRepositoryImpl ..|> ReaderRepository
+
+Composition ..> LendingServiceImpl : injects enabled channels
+LendingServiceImpl --> NotificationService : calls
+LendingServiceImpl --> LendingRepository : uses data from
+LendingServiceImpl --> ReaderRepository : uses data from
+
+SMSNotificationService --> ReaderRepository : uses data from
+EmailNotificationService --> ReaderRepository : uses data from
+
+ReaderRepository --> ReaderDetails : stores
+ReaderDetails --> Reader
+@enduml

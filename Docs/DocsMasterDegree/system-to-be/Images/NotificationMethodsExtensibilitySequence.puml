@@ -1,0 +1,72 @@
+@startuml
+participant "LendingController" as API
+participant "LendingServiceImpl" as Lending
+participant "LendingRepository" as LRepo
+participant "ReaderRepository" as RRepo
+participant "SMSNotificationService" as SMS
+participant "EmailNotificationService" as Email
+participant "WebhookNotificationService" as Webhook
+
+[o-> API : Lend a book
+API -> Lending : create(lending request)
+Lending -> LRepo : save(lending)
+LRepo --> Lending : Lending with due date
+Lending --> API : Lending created
+[o<-- API : Lending confirmation and return date
+
+... Time passes until the lending nears its due date or becomes overdue ...
+
+note over Lending : Periodic check, triggered by a scheduler (EXT-NOT-05)
+Lending -> LRepo : Fetch active lendings
+LRepo --> Lending : Active lendings
+Lending -> Lending : Evaluate due date of each lending
+
+note over Lending, Webhook
+  Only the channels enabled at setup are injected into LendingServiceImpl;
+  of those, only the channels the reader has chosen are called (CFG-NOT-03).
+end note
+
+alt Lending is reaching its due date (US6)
+    Lending -> RRepo : Get notification channels selected by the reader
+    RRepo --> Lending : Selected channels (ReaderDetails)
+    opt SMS selected
+        Lending -> SMS : send(reader, due date warning)
+        SMS -> RRepo : Get reader contact (PhoneNumber)
+        RRepo --> SMS : PhoneNumber
+        [o<-- SMS : Sends notification via SMS
+    end
+    opt Email selected
+        Lending -> Email : send(reader, due date warning)
+        Email -> RRepo : Get reader contact (Reader username)
+        RRepo --> Email : Username (email address)
+        [o<-- Email : Sends notification via e-mail
+    end
+    opt Webhook selected
+        Lending -> Webhook : send(reader, due date warning)
+        Webhook -> RRepo : Get reader contact (webhook URL)
+        RRepo --> Webhook : Webhook URL
+        [o<-- Webhook : Sends notification via webhook
+    end
+else Lending is overdue and a fine will be applied (US7)
+    Lending -> RRepo : Get notification channels selected by the reader
+    RRepo --> Lending : Selected channels (ReaderDetails)
+    opt SMS selected
+        Lending -> SMS : send(reader, overdue and fine warning)
+        SMS -> RRepo : Get reader contact (PhoneNumber)
+        RRepo --> SMS : PhoneNumber
+        [o<-- SMS : Sends notification via SMS
+    end
+    opt Email selected
+        Lending -> Email : send(reader, overdue and fine warning)
+        Email -> RRepo : Get reader contact (Reader username)
+        RRepo --> Email : Username (email address)
+        [o<-- Email : Sends notification via e-mail
+    end
+    opt Webhook selected
+        Lending -> Webhook : send(reader, overdue and fine warning)
+        Webhook -> RRepo : Get reader contact (webhook URL)
+        RRepo --> Webhook : Webhook URL
+        [o<-- Webhook : Sends notification via webhook
+    end
+end
+@enduml

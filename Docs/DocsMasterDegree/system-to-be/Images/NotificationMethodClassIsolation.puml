@@ -1,0 +1,34 @@
+@startuml
+!pragma layout smetana
+left to right direction
+skinparam shadowing false
+skinparam backgroundColor white
+title Notification Methods class isolation boundary
+component "AAA test" as Test
+rectangle "Class SUT (one at a time)" {
+ component "Real Notification Service\n(or LendingServiceImpl dispatch,\nor preference validation)" as Service
+}
+component "Mock mail sender\nor mock HTTP server" as Mechanism
+component "ReaderRepository double" as Repo
+component "Recording NotificationService doubles\n(LendingServiceImpl tests only)" as Doubles
+component "Fixed enabled set\nand fixed clock" as Fixtures
+Test --> Service : inputs / assertions
+Service --> Mechanism
+Service --> Repo
+Service --> Doubles
+Service --> Fixtures
+
+
+note bottom of Service
+  "Notification Service" in this graph is a stand-in
+  for the different implementations of
+  NotificationService that need their
+  specific behaviour tested.
+end note
+
+note bottom of Mechanism
+  Delivery stays inside each implementation; the test controls the framework client it uses:
+  a mock JavaMailSender for e-mail, a MockRestServiceServer bound to the RestClient.Builder for SMS and webhook.
+  0 real messages.
+end note
+@enduml
