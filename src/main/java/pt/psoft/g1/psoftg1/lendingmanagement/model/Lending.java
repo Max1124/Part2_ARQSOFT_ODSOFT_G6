@@ -172,6 +172,22 @@ public class Lending {
     }
 
     /**
+     * Closes the lending because the lent copy was lost. Same guards as {@link #setReturned}; no fine is raised.
+     * The outcome stays visible in the commentary and in Lending's loss record.
+     */
+    public void markLost(final long desiredVersion, final String reason, final LocalDate today){
+        final String suffix = (reason == null || reason.isBlank()) ? "" : ": " + reason.strip();
+        final String text = "LOST" + suffix;
+        setReturned(desiredVersion, text.substring(0, Math.min(text.length(), 1024)), today);
+    }
+
+    /** Undoes {@link #markLost} when the loss saga is rolled back, making the lending active again. */
+    public void reopen(){
+        this.returnedDate = null;
+        this.commentary = null;
+    }
+
+    /**
      * Extends the limit date by {@code extensionDays}. The policy decides whether and by how much;
      * the entity only guards its own invariants (CON-LP-1).
      *

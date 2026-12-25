@@ -175,6 +175,9 @@ public class SecurityConfig {
                 // Readers renew their own lendings; ownership is checked in the controller like the return endpoint.
                 .requestMatchers(HttpMethod.POST,"/api/lendings/{year}/{seq}/renewal").hasRole(Role.READER)
                 .requestMatchers(HttpMethod.POST,"/api/lendings/search").hasAnyRole(Role.LIBRARIAN)
+                // Lost-copy saga: the librarian reports it and follows its outcome.
+                .requestMatchers(HttpMethod.POST,"/api/lendings/{year}/{seq}/loss").hasRole(Role.LIBRARIAN)
+                .requestMatchers(HttpMethod.GET,"/api/lendings/{year}/{seq}/loss").hasRole(Role.LIBRARIAN)
                 //end lendings
                 // Admin has access to all endpoints
                 .requestMatchers("/**").hasRole(Role.ADMIN)

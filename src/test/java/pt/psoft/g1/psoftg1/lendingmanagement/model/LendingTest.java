@@ -246,4 +246,23 @@ class LendingTest {
         assertNull(newLending().getReturnedDate());
     }
 
+    @Test
+    void markLostClosesLoanAndReopenRestoresIt() {
+        Lending lending = newLending();
+        lending.markLost(lending.getVersion(), "water damage", TODAY);
+        assertEquals(TODAY, lending.getReturnedDate());
+        assertEquals("LOST: water damage", org.springframework.test.util.ReflectionTestUtils.getField(lending, "commentary"));
+
+        lending.reopen();
+        assertNull(lending.getReturnedDate());
+        assertNull(org.springframework.test.util.ReflectionTestUtils.getField(lending, "commentary"));
+    }
+
+    @Test
+    void markLostRejectsAlreadyClosedLoan() {
+        Lending lending = newLending();
+        lending.markLost(lending.getVersion(), null, TODAY);
+        assertThrows(IllegalArgumentException.class, () -> lending.markLost(lending.getVersion(), null, TODAY));
+    }
+
 }
