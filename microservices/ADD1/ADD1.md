@@ -19,7 +19,7 @@ The first iteration is about **entities**. The others are about the **whole syst
 
 ## Starting point
 
-ADD1 starts from the **Project 1 monolith** (`70003e6`), as accepted by the teacher. It has the functionality that must be preserved: books, loans, policies, notifications and bibliographic sources. It is also the as-is and the measured baseline.
+ADD1 starts from the **Project 1 monolith** (`70003e6`), as accepted by the teacher. It has the functionality that must be preserved: books, loans, policies, notifications and bibliographic sources. It is also the as-is. The [baseline](#baseline--what-was-measured) was measured with the current code running as a monolith.
 
 The teacher's `lms-books` example was used as a reference for publishers, receivers and queues in RabbitMQ.
 
@@ -63,27 +63,49 @@ Everything runs on one machine.
 
 ## Baseline — what was measured
 
-The group measured the monolith with k6 ([test guide](../../performance/README.md), [last report](../../performance/results/all-202612301525.md)), with 2 CPUs and 1 GB of memory.
+The monolith was measured with k6 on 2026-12-30, with 2 CPUs and 1 GB of memory. The test ran 3 times, each one after a restart and a warm-up ([summary](../../performance/results/as-is-summary.md), [test guide](../../performance/README.md)).
 
-| Result | Value |
-|---|---|
-| Highest rate that passed (Y) | **150 requests per second** |
-| Goal, 25% more | **188 requests per second** |
-| 95th percentile at 150 requests per second | 65 ms |
+The measured code is commit `5963b8f` running as one process. The events and the saga of the microservices are off in this mode.
 
-Where the time goes, at 130 to 140 requests per second:
+### Performance
+
+95th percentile of the response time, in milliseconds:
+
+| Requests per second | [Run 1](../../performance/results/all-202612302115.md) | [Run 2](../../performance/results/all-202612302138.md) | [Run 3](../../performance/results/all-202612302202.md) | Median | Within limits |
+|---|---|---|---|---|---|
+| 60 | 67 | 65 | 67 | **67** | 3 of 3 |
+| 140 | 69 | 85 | 116 | **85** | 3 of 3 |
+| 150 | 81 | 110 | 649 | **110** | 3 of 3 |
+| 160 | 1167 | 1641 | 2484 | **1641** | 2 of 3 |
+
+A step is within the limits when at most 5% of the requests are slow (more than 2 seconds), fail or are not sent.
+
+- **Y = 150 requests per second**, the highest rate that passed in all runs. The goal, 25% more, is **188**.
+- At 160 the monolith is at its limit: the median goes from 110 to 1641 ms.
+
+Where the time goes, at 60 requests per second:
 
 | Operation | Requests | Response time |
 |---|---|---|
-| Login | 4% | **25%** |
-| Top 5 books and Top 5 authors | 3% | **24%** |
-| All the others | 93% | 51% |
+| Login | 4% | **27%** |
+| Top 5 books and Top 5 authors | 3% | **23%** |
+| All the others | 93% | 50% |
 
-The last column is an estimate: median time × number of requests, from the [12:25](../../performance/results/all-202612301225.md) and [14:51](../../performance/results/all-202612301451.md) reports.
+The last column is an estimate: median time × number of requests, average of the 3 runs.
 
 **Reading:** the monolith is not slow in simple searches, which take 3 to 5 ms. Three operations use half of the time. The design attacks them first.
 
-**Limit of the measurement:** 150 passed only once, and 160 failed only once, in a test of one minute. It must be repeated before the final comparison.
+### Restart and resources
+
+| Measure | Result |
+|---|---|
+| Reads that failed in one restart, with 10 per second | 113 of 1801, about **11 seconds** without answers |
+| Time until the monolith was ready again | 16 seconds |
+| Memory without requests, after the start | 306 MiB |
+| Memory after the load | 793 MiB. It is not returned after the peak. |
+| CPU without requests | 0.3% to 3% |
+
+**Limits of the measurement:** k6 ran on the same computer. The results became worse from run 1 to run 3, and the cause is not known. At 150 the 95th percentile changes a lot between runs, so the comparison of each operation is more reliable at 60 and 140.
 
 ## Quality Attribute Scenarios
 
@@ -253,7 +275,7 @@ The six services already exist in a first version (`865434a`), with one instance
 
 C and Q of a service are the **same image**, with a different setting. Each C has one persistent H2 server. Each Q has its own temporary H2.
 
-**Cost:** 12 Java processes in normal operation, against one in the monolith. They must share the same 2 CPUs in the comparison. More processes do not create more CPU, so the gain must come from doing less work (Top 5, lists) and from waiting less (lock).
+**Cost:** 12 Java processes in normal operation, against one in the monolith. They must share the same 2 CPUs in the comparison. Memory is also a cost: the monolith uses 306 MiB without requests, so 12 processes probably do not fit in 1 GB. The comparison uses the same CPU and records the memory. More processes do not create more CPU, so the gain must come from doing less work (Top 5, lists) and from waiting less (lock).
 
 ## Traceability
 
@@ -275,7 +297,7 @@ C1 asks for a baseline, a changed version and representative evidence. Same mach
 
 | Experiment | What is done | Scenario |
 |---|---|---|
-| E1 — Load | The k6 test of the group, with 150, 160, 170 and 188 requests per second after a warm-up, in the monolith and in the microservices. The operations are compared one by one. | QAS1, QAS3, QAS10 |
+| E1 — Load | The k6 test of the group, with 60, 140, 150, 160, 170 and 188 requests per second after a warm-up, in the monolith and in the microservices. The operations are compared one by one. | QAS1, QAS3, QAS10 |
 | E2 — Slow service | Delay Genres and Users/Auth by 5 seconds | QAS2 |
 | E3 — Rise and fall | Normal demand, peak, normal demand. Measure also the fixed cost of the infrastructure, without demand. | QAS4 |
 | E4 — Failures | Stop a Q, a C, a whole service, and RabbitMQ | QAS5 |
@@ -287,7 +309,7 @@ For each experiment, the analysis must say what was observed, the architectural 
 
 ## Implementation order
 
-1. Repeat the baseline 3 times (E1).
+1. Repeat the baseline 3 times (E1). **Done.**
 2. The role setting and the gateway routing. The services share the code, so this gives C and Q to all six.
 3. The event queue of each Q, and the H2 server of each C.
 4. P2-FR1, P2-FR2, and the missing part of P2-FR3 (AVAI-05).

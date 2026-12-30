@@ -12,8 +12,8 @@ Drivers: QAS1 (high demand), QAS2 (slow service) and QAS10 (comparison with the 
 
 | Bottleneck | Service | Evidence |
 |---|---|---|
-| Login uses 25% of the response time with 4% of the requests. | Users/Auth | [k6 measurement](ADD1.md#baseline--what-was-measured) |
-| Top 5 books and Top 5 authors use 24% with 3% of the requests. | Books, Authors | The same |
+| Login uses 27% of the response time with 4% of the requests. | Users/Auth | [k6 measurement](ADD1.md#baseline--what-was-measured) |
+| Top 5 books and Top 5 authors use 23% with 3% of the requests. | Books, Authors | The same |
 | All changes stop while one of them waits for another service, up to 10 seconds for each wait. | Books, Readers | `DomainWriteAspect` takes the lock before the remote request |
 | Lists need extra queries. | Books | `Book.authors` is lazy |
 | Every request now also passes through the gateway, which opens a new connection to the service each time. | All | `microservices/nginx.conf` has no connections kept open |
