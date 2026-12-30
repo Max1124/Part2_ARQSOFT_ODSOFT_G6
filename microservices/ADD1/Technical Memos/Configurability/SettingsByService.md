@@ -40,7 +40,7 @@ The same as in Project 1:
 | `LMS_REPORT_CACHE_SECONDS` | Q of Books, Authors, Genres and Readers | 60 |
 | `LMS_SAGA_...` (exist) | GenresC, ReadersC, LendingC | As today |
 
-- **CFG-02:** `BIBLIOGRAPHIC_SOURCES` stays in BooksC. `lending.*` and `notification.*` stay in LendingC. Spring already accepts them as environment variables, so they only need to be shown in `compose.yaml`.
+- **CFG-02:** `BIBLIOGRAPHIC_SOURCES` stays in BooksC. `lending.*` and `notification.*` stay in LendingC. The exception is `NOTIFICATION_CHANNELS`: ReadersC also needs it, to refuse a channel that is not active, so both receive the same value. Spring accepts all of them as environment variables. `compose.yaml` already shows the notifications and the loan period. The other parameters of the policies are missing.
 - **CFG-03:** one image for each service, with the commit as its version. The minimum and maximum of each Q and the limits of the controller are in the deployment file.
 
 Names of events, queues and paths are contracts, so they are not settings.

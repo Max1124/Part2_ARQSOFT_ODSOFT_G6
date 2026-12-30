@@ -28,7 +28,7 @@ services:
     environment: {DOMAIN_DEMO: 'true'}
     volumes: [readers-demo-data:/data]
   lending:
-    environment: {DOMAIN_DEMO: 'true', NOTIFICATION_CHECK_CRON: '-'}
+    environment: {DOMAIN_DEMO: 'true', NOTIFICATION_CHECK_CRON: '${NOTIFICATION_CHECK_CRON:--}'}
     volumes: [lending-demo-data:/data]
   users:
     environment: {DOMAIN_DEMO: 'true'}

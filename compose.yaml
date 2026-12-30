@@ -9,6 +9,8 @@ x-domain: &domain
     JAVA_TOOL_OPTIONS: -Xms64m -Xmx256m
     LMS_LIBRARIAN_PASSWORD: ${LMS_LIBRARIAN_PASSWORD:-DemoLocal!123}
     LMS_ADMIN_PASSWORD: ${LMS_ADMIN_PASSWORD:-AdminLocal!123}
+    # Lending sends through these channels, and Readers accepts only these in the readers' choice.
+    NOTIFICATION_CHANNELS: ${NOTIFICATION_CHANNELS:-email,sms,webhook}
   depends_on:
     rabbitmq:
       condition: service_healthy
@@ -89,7 +91,17 @@ services:
       <<: *environment
       DOMAIN_NAME: lending
       SPRING_PROFILES_ACTIVE: domains,lending
-      NOTIFICATION_CHECK_CRON: '0 */5 * * * *'
+      # Once a day at 09:00 (UTC), as in Project 1. Overdue readers are notified on every check.
+      NOTIFICATION_CHECK_CRON: '${NOTIFICATION_CHECK_CRON:-0 0 9 * * *}'
+      NOTIFICATION_EMAIL_SMTP_HOST: ${NOTIFICATION_EMAIL_SMTP_HOST:-mailpit}
+      NOTIFICATION_EMAIL_SMTP_PORT: ${NOTIFICATION_EMAIL_SMTP_PORT:-1025}
+      NOTIFICATION_SMTP_USERNAME: ${NOTIFICATION_SMTP_USERNAME:-}
+      NOTIFICATION_SMTP_PASSWORD: ${NOTIFICATION_SMTP_PASSWORD:-}
+      NOTIFICATION_EMAIL_FROM: ${NOTIFICATION_EMAIL_FROM:-library@localhost}
+      # In a container, localhost is the container itself. This name is the computer that runs Docker.
+      NOTIFICATION_SMS_GATEWAY_URL: ${NOTIFICATION_SMS_GATEWAY_URL:-http://host.docker.internal:8027/message}
+      LENDING_STANDARD_LENDING_PERIOD_DAYS: ${LENDING_STANDARD_LENDING_PERIOD_DAYS:-15}
+    extra_hosts: ['host.docker.internal:host-gateway']
     ports: ['127.0.0.1:8085:8080']
     volumes: [lending-data:/data]
     depends_on:
@@ -109,6 +121,11 @@ services:
       SPRING_PROFILES_ACTIVE: domains,users
     ports: ['127.0.0.1:8086:8080']
     volumes: [users-data:/data]
+  # Test mailbox: receives every email and delivers none. Open http://localhost:18025 to read them.
+  mailpit:
+    image: axllent/mailpit:v1.22.3
+    ports: ['127.0.0.1:${MAILPIT_PORT:-18025}:8025']
+    restart: unless-stopped
   gateway:
     image: nginx:1.27-alpine
     ports: ['127.0.0.1:8080:80']

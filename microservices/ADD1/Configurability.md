@@ -11,12 +11,13 @@ Driver: QAS8. Requirement: NFR-6.
 | Configuration point | Origin | Owner |
 |---|---|---|
 | Bibliographic sources, order and time limit | Project 1 | Books |
-| Notification channels and schedule | Project 1 | Lending |
+| Notification channels | Project 1 | Lending. Readers also uses the list, to check the choice of each reader. |
+| Notification schedule and addresses | Project 1 | Lending |
 | Parameters of the lending policies | Project 1 | Lending |
 | Role of the process (C or Q), number of instances, limits of the controller | New | Deployment |
 | Time limits, cache, database address | New | Each service |
 
-**Limit found:** `compose.yaml` shows only the schedule of the notifications. The other settings of Lending keep the values inside the image.
+**Limit found:** `compose.yaml` shows the settings of the notifications and the period of a standard loan. The other parameters of the lending policies keep the values inside the image.
 
 ## Step 2 — Goal
 
@@ -75,4 +76,4 @@ The startup check follows the [Project 1 sequences](../../Docs/DocsMasterDegree/
 
 ## Step 8 — Next
 
-Show the settings of Lending in `compose.yaml`. It is a small change.
+Show the other parameters of the lending policies in `compose.yaml`. It is a small change.

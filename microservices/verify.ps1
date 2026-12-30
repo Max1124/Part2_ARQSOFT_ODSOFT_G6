@@ -1,3 +1,4 @@
+param([switch]$OnlyNotifications)
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
 $composeArgs = @('compose', '-f', 'compose.yaml', '-f', 'compose.demo.yaml')
@@ -10,8 +11,25 @@ function Invoke-Scenario {
     param([string]$Mode)
     Invoke-Compose -Arguments @('run', '--rm', '--no-deps', '-e', "VERIFY_MODE=$Mode", 'verify')
 }
+# Loans of 3 days are due on the notice day, so the check sends the email at once. The check runs every 10 seconds only here.
+function Test-Notifications {
+    $env:NOTIFICATION_CHECK_CRON = '*/10 * * * * *'
+    $env:LENDING_STANDARD_LENDING_PERIOD_DAYS = '3'
+    try {
+        Invoke-Compose -Arguments @('up', '-d', '--no-build', '--wait', '--wait-timeout', '240', 'lending', 'mailpit')
+        Invoke-Scenario 'notifications'
+    } finally {
+        Remove-Item Env:NOTIFICATION_CHECK_CRON, Env:LENDING_STANDARD_LENDING_PERIOD_DAYS
+        Invoke-Compose -Arguments @('up', '-d', '--no-build', '--wait', '--wait-timeout', '240', 'lending')
+    }
+}
 Invoke-Compose -Arguments @('build')
 Invoke-Compose -Arguments @('up', '-d', '--no-build', '--remove-orphans', '--wait', '--wait-timeout', '420')
+if ($OnlyNotifications) {
+    Test-Notifications
+    Write-Host 'NOTIFICATION CHECKS PASSED'
+    return
+}
 # Verify that each domain mounts a different persistent data volume.
 $volumes = @()
 foreach ($service in @('books', 'authors', 'genres', 'readers', 'lending', 'users')) {
@@ -44,4 +62,5 @@ Invoke-Scenario 'contracts'
 Invoke-Scenario 'race'
 Invoke-Compose -Arguments @('up', '-d', '--no-build', '--force-recreate', '--wait', '--wait-timeout', '420', 'books', 'authors', 'genres', 'readers', 'lending', 'users')
 Invoke-Scenario 'persistence'
-Write-Host 'ALL DOMAIN CHECKS PASSED, including ownership, ISBN, account creation, loan, renewal, return, recovery, replay and persistence.'
+Test-Notifications
+Write-Host 'ALL DOMAIN CHECKS PASSED, including ownership, ISBN, account creation, loan, renewal, return, recovery, replay, persistence and notifications.'

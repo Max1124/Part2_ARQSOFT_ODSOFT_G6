@@ -114,6 +114,30 @@ Em modo normal, Authors e Genres começam sem os registos de exemplo. Os volumes
 
 `BIBLIOGRAPHIC_SOURCES` escolhe e ordena as fontes de Books. `BIBLIOGRAPHIC_TIMEOUT_MS` configura o timeout por fonte. Depois de alterar variáveis, executa `docker compose up -d books` para recriar o contentor. As APIs públicas podem falhar ou devolver metadados incorretos, como já aconteceu no projeto original. O bibliotecário pode enviar os overrides no JSON do registo.
 
+## Notificações
+
+Lending verifica os empréstimos uma vez por dia, às 09:00 UTC, como no Projeto 1. Um leitor só recebe avisos depois de escolher os canais em `PUT /api/readers/notification-channels`, com `{"channels":["email"]}`.
+
+Por omissão os emails vão para o Mailpit, uma caixa de correio de teste que não entrega nada a ninguém. Abre `http://localhost:18025` para os ler.
+
+| Variável | Omissão | Para que serve |
+|---|---|---|
+| `NOTIFICATION_CHANNELS` | `email,sms,webhook` | Canais ativos em Lending e aceites por Readers |
+| `NOTIFICATION_CHECK_CRON` | `0 0 9 * * *` | Quando se faz a verificação. `-` desliga |
+| `NOTIFICATION_EMAIL_SMTP_HOST`, `NOTIFICATION_EMAIL_SMTP_PORT` | `mailpit`, `1025` | Servidor de email |
+| `NOTIFICATION_SMTP_USERNAME`, `NOTIFICATION_SMTP_PASSWORD` | vazio | Credenciais do servidor de email, se as pedir |
+| `NOTIFICATION_EMAIL_FROM` | `library@localhost` | Remetente |
+| `NOTIFICATION_SMS_GATEWAY_URL` | `http://host.docker.internal:8027/message` | Gateway de SMS, por omissão no computador que corre o Docker |
+| `LENDING_STANDARD_LENDING_PERIOD_DAYS` | `15` | Dias de um empréstimo na política standard |
+
+O verificador completo termina com um teste das notificações. Para correr só esse teste
+
+```powershell
+powershell -ExecutionPolicy Bypass -File microservices/verify.ps1 -OnlyNotifications
+```
+
+O SMS e o webhook não são testados aqui, porque precisam de um telefone ou de um endereço do leitor.
+
 ## Parar e preservar dados
 
 ```powershell
@@ -129,7 +153,7 @@ Os volumes preservam os dados. `down -v` elimina os volumes deste projeto e deve
 - Os eventos públicos e as inboxes são retidos para replay e auditoria. Um deployment prolongado exige uma política de retenção e backups.
 - Uma interrupção entre a reserva de género e o commit do serviço de origem pode deixar uma reserva pendente. A reserva conserva a proteção contra eliminação. Repetir a alteração com sucesso permite reconciliar as reservas através do evento de origem. Antes de uma limpeza administrativa de reservas abandonadas, é necessário confirmar o estado no proprietário do livro/leitor.
 - As fotografias pertencem ao volume do serviço responsável. Os eventos transportam metadados e referências, sem os ficheiros.
-- As notificações são executadas em Lending com os canais e políticas originais. A demo desativa o agendamento. No modo normal, configura os endereços SMTP/SMS/webhook acessíveis a partir do contentor.
+- As notificações são executadas em Lending com os canais e políticas originais. A demo desativa o agendamento. A configuração está em [Notificações](#notificações).
 - Os Jenkinsfiles antigos continuam orientados ao deployment anterior. Este trabalho entrega execução e testes via Docker Compose. A publicação das novas imagens por Jenkins requer uma alteração própria.
 - Os endereços são publicados apenas em localhost. As credenciais e chaves do projeto servem esta demonstração local.
 

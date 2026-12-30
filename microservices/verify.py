@@ -110,7 +110,7 @@ def new_isbn():
 TOKEN = login()
 mode = os.getenv('VERIFY_MODE', 'full')
 if mode != 'full':
-    state = json.loads(STATE.read_text())
+    state = json.loads(STATE.read_text()) if mode != 'notifications' else {}
     if mode == 'consumer-offline':
         patch_author(state, 'Consumer recovery ' + state['suffix'])
         eventually(lambda: broker('GET', 'queues/%2F/lms.books.events.v1')[2].get('messages_ready', 0) > 0,
@@ -171,6 +171,45 @@ if mode != 'full':
         status, _, _ = call('GET', '/api/books/' + isbn)
         check(status == (200 if book_status == 201 else 404), 'Rejected concurrent registration leaves no partial book')
         eventually(drained, 'Concurrent changes converge without orphaned projections')
+    elif mode == 'notifications':
+        eventually(drained, 'Services are ready for the notification scenario')
+        suffix = uuid.uuid4().hex[:8]
+        _, _, authors = call('GET', '/api/authors?' + urlencode({'name': 'Robert C. Martin'}))
+        isbn = new_isbn()
+        status, _, _ = call('POST', '/api/bibliographic/' + isbn + '/registration',
+            {'title': 'Notified Book ' + suffix, 'authorIds': [items(authors)[0]['authorNumber']], 'genre': 'Computers'})
+        check(status == 201, 'Notification scenario registers a book')
+        loans, tokens = {}, {}
+        for choice in ('email', 'none'):
+            email, password = choice + '-' + suffix + '@example.com', 'ReaderLocal!123'
+            status, _, reader = form('POST', '/api/readers', {'username': email, 'password': password,
+                'fullName': 'Notified Reader ' + suffix, 'birthDate': '2000-01-01', 'phoneNumber': '912345678',
+                'gdpr': 'true', 'marketing': 'false', 'thirdParty': 'false', 'interestList': ['Computers']}, token='')
+            check(status == 201, 'Reader created: ' + choice)
+            eventually(drained, 'Account of the reader converges: ' + choice)
+            tokens[email] = login(email, password)
+            if choice == 'email':
+                status, _, view = call('PUT', '/api/readers/notification-channels', {'channels': ['email']}, token=tokens[email])
+                check(status == 200, 'Readers stores the choice of channel')
+                eventually(drained, 'The choice of channel reaches Lending through RabbitMQ')
+            status, _, loan = call('POST', '/api/lendings', {'isbn': isbn, 'readerNumber': reader['readerNumber']})
+            check(status == 201, 'Loan due on the notice day: ' + choice)
+            loans[email] = loan['lendingNumber']
+        chosen, silent = loans
+
+        def inbox(address):
+            status, _, box = call('GET', 'http://mailpit:8025/api/v1/messages?limit=500', token='')
+            return [m['Subject'] for m in box['messages'] if any(to['Address'] == address for to in m['To'])] if status == 200 else []
+
+        eventually(lambda: any(loans[chosen] + ' is due on' in subject for subject in inbox(chosen)),
+                   'The scheduled check in Lending delivers the email of the loan', 60)
+        check(not inbox(silent), 'A reader without a chosen channel receives nothing')
+        # Closes the loans, so later checks have nothing to notify.
+        for email, number in loans.items():
+            _, headers, _ = call('GET', '/api/lendings/' + number, token=tokens[email])
+            status, _, _ = call('PATCH', '/api/lendings/' + number, {'commentary': 'Returned after the notification check.'},
+                                {'If-Match': headers['ETag']}, token=tokens[email])
+            check(status == 200, 'Loan returned after the check')
     print('SCENARIO PASSED: ' + mode, flush=True)
     raise SystemExit(0)
 
