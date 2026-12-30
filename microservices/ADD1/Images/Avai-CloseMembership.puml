@@ -1,0 +1,45 @@
+@startuml
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam defaultFontSize 12
+skinparam ArrowColor black
+skinparam participantBackgroundColor #7DD0F5
+skinparam databaseBackgroundColor #7DD0F5
+title Close a membership (to-be, orchestrated saga)
+actor Librarian
+participant "ReadersC\norchestrator" as R #FFE08A
+participant RabbitMQ as MQ
+participant LendingC as L
+participant UsersC as U
+Librarian -> R : POST /api/readers/(number)/closure
+R -> R : one transaction: saga STARTED,\nreader CLOSING, command in the outbox
+R -> MQ : BlockReader(sagaId, reader)
+MQ -> L : BlockReader
+L -> L : write lock: count active loans.\nNone: save the block. Any: change nothing.
+alt The reader has active loans
+  L -> MQ : ReaderBlockRefused
+  MQ -> R : ReaderBlockRefused
+  R -> R : reader ACTIVE, saga REFUSED
+  R --> Librarian : 409 with the reason
+else No active loans
+  L -> MQ : ReaderBlocked
+  MQ -> R : ReaderBlocked
+  R -> MQ : DisableAccount(sagaId, user)
+  MQ -> U : DisableAccount
+  alt Account disabled
+    U -> MQ : AccountDisabled
+    MQ -> R : AccountDisabled
+    R -> R : reader CLOSED, saga COMPLETED
+    R --> Librarian : 200 (202 if still running after the wait limit)
+  else Refused, or the time limit passed
+    R -> R : saga COMPENSATING
+    R -> MQ : EnableAccount, UnblockReader
+    U -> MQ : AccountEnabled
+    L -> MQ : ReaderUnblocked
+    MQ -> R : both confirmations
+    R -> R : reader ACTIVE, saga COMPENSATED
+    R --> Librarian : 409 with the reason
+  end
+end
+note over L : The loan history is never changed.
+@enduml

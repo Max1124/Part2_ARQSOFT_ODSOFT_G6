@@ -1,0 +1,31 @@
+@startuml
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam defaultFontSize 12
+skinparam ArrowColor black
+skinparam participantBackgroundColor #7DD0F5
+skinparam databaseBackgroundColor #7DD0F5
+title Capacity follows demand (example: BooksQ)
+participant Gateway as GW
+participant "Scaling\ncontroller" as SC #FFE08A
+participant "BooksQ\ninstance 1" as R1
+participant "BooksQ\ninstance 2" as R3 #FFE08A
+participant BooksC as BC
+loop every few seconds
+  SC -> GW : read the request rate
+  SC -> R1 : read the CPU
+end
+note over SC : Above the upper limit for 30 s
+SC -> R3 ** : instances = 2
+R3 -> BC : ask for a snapshot
+BC --> R3 : snapshot
+R3 -> R3 : apply the events received meanwhile
+R3 --> GW : ready
+GW -> R3 : part of the GET requests
+note over SC : Below the lower limit for 5 min
+SC -> R3 : instances = 1
+R3 --> GW : not ready
+R3 -> R3 : finish current requests
+destroy R3
+note over SC : If the controller stops, the number stays the same.
+@enduml

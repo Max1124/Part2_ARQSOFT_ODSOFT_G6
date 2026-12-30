@@ -1,0 +1,58 @@
+@startuml
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam defaultFontSize 12
+skinparam ArrowColor black
+skinparam component {
+  BackgroundColor #7DD0F5
+  BorderColor black
+}
+skinparam node {
+  BackgroundColor #DDF2FC
+  BorderColor black
+}
+skinparam artifact {
+  BackgroundColor #7DD0F5
+  BorderColor black
+}
+skinparam database {
+  BackgroundColor #7DD0F5
+  BorderColor black
+}
+skinparam queue {
+  BackgroundColor #7DD0F5
+  BorderColor black
+}
+skinparam rectangle {
+  BackgroundColor #DDF2FC
+  BorderColor black
+}
+title Data and instances of one service (example: Authors)
+left to right direction
+rectangle "AuthorsC (changes)" as W {
+  component "Instance 1" as I1
+  component "Instance 2\n(update, or more capacity)" as I2 #FFE08A
+  database "H2 server of Authors\ndata, outbox, inbox,\nwrite lock, job lock" as DW #FFE08A
+}
+queue "LMS.events" as EX
+queue "Queue of AuthorsC\n(events of other services,\none active consumer)" as QS #FFE08A
+rectangle "AuthorsQ (GET)" as R {
+  component "Instance 1 " as R1 #FFE08A
+  database "own H2" as D1 #FFE08A
+  component "Instance 2 " as R2 #FFE08A
+  database "own H2 " as D2 #FFE08A
+}
+queue "Queue of instance 1\n(all events)" as Q1 #FFE08A
+queue "Queue of instance 2\n(all events)" as Q2 #FFE08A
+I1 --> DW
+I2 --> DW
+DW ..> EX : outbox
+EX --> QS
+QS --> I1
+EX --> Q1
+EX --> Q2
+Q1 --> R1
+Q2 --> R2
+R1 --> D1
+R2 --> D2
+@enduml

@@ -1,0 +1,35 @@
+@startuml
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam defaultFontSize 12
+skinparam ArrowColor black
+skinparam participantBackgroundColor #7DD0F5
+skinparam databaseBackgroundColor #7DD0F5
+title Register a reader: remote waits and the write lock
+participant "Request 1\nregister reader" as A
+participant "Request 2\nchange a reader" as B
+database "Database of ReadersC\n(write lock)" as D
+participant "UsersC" as U
+participant "GenresC" as G
+== Current microservices: the lock is held during the remote waits ==
+A -> D : take the write lock
+activate D #FFB3B3
+A -> U : create account (up to 10 s)
+B -> D : wait for the lock
+U --> A : account
+A -> G : reserve genres (up to 10 s)
+G --> A : reserved
+A -> D : save reader and event, commit
+deactivate D
+D --> B : lock obtained
+== To-be: remote waits first, lock only for local work ==
+A -> U : create account (short time limit)
+B -> D : take the lock, save, commit
+U --> A : account
+A -> G : reserve genres (short time limit)
+G --> A : reserved
+A -> D : take the write lock
+activate D #B8E6B8
+A -> D : check that the genres are still open,\nsave reader and event, commit
+deactivate D
+@enduml

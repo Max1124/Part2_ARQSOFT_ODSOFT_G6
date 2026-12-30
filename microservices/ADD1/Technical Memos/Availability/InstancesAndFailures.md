@@ -1,0 +1,61 @@
+# Technical Memo — AVAI: Instances, failures and updates
+
+Related iteration: [Availability](../../Availability.md). Drivers: QAS5 and QAS7. Requirements: NFR-1, NFR-7, NFR-8.
+
+## Issue
+
+There is one process for each service. A failure or an update stops its reads and its changes.
+
+## Problem
+
+How can the reads continue when a process fails or is updated, and how can the other services continue?
+
+## Summary of solution
+
+C and Q in different processes, managed by Docker Swarm. The gateway uses C when Q stops. The other services continue with their local copies.
+
+## Adopt the following tactics
+
+- **Redundancy**, **Restart**, **Health check**, **Removal from Service**, **Graceful Degradation** and **Rollback**.
+
+## Factors
+
+- NFR-7 asks for two instances of each service, and hardware is limited. One C and one Q are two instances *(to confirm)*.
+- A confirmed change cannot be lost.
+- C1 does not ask for absolute resistance to failures.
+
+## Solution
+
+- **AVAI-01:** reads have two places, Q and C. Changes have one, and Swarm restarts it. Each process has two different checks.
+
+| Check | Question | When it fails |
+|---|---|---|
+| Alive | Is the process working? | It is replaced. |
+| Ready | Can it answer with its data? | It receives no requests. |
+
+  A failure of RabbitMQ does not make an instance *not ready*. If it did, one failure would remove all services.
+
+- **AVAI-02:** in an update, the new instance starts and becomes ready before an old one stops. After 3 failed checks in 60 seconds *(proposed)*, Swarm returns to the previous version of that service. For some time two versions use the same database, so an update can only **add** tables or columns.
+- **AVAI-03:** the wait for another service changes from 10 to 2 seconds *(proposed)*. Changes are saved with their event, which is sent when RabbitMQ returns.
+
+## Motivation and trade-offs
+
+A failure of C or Q does not stop the reads. Changes of one service can stop for up to 60 seconds. While C answers for Q, it can become slower. The gateway, RabbitMQ and the databases still have one instance.
+
+## Alternatives
+
+- **One process for each service with a fast restart:** less hardware, but reads also stop.
+- **Two C and two Q for each service:** changes also continue, but 24 processes share 2 CPUs.
+- **Copies of databases, broker and gateway:** much more hardware, with little gain on one machine.
+- **One C and one Q, with C as the second place for reads (selected).**
+
+## Pending issues
+
+- Confirm if NFR-7 needs two instances of each role.
+- After the update ends, Swarm replaces a failed instance but does not return to the previous version. Confirm with ODSOFT if this is enough.
+- The pipelines still deploy the monolith.
+
+## Verification
+
+- E4: stop a Q, a C, a whole service, and RabbitMQ, during reads and changes.
+- E6: deploy a good version, one that never becomes ready, and one that becomes unhealthy.

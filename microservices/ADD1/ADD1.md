@@ -1,0 +1,313 @@
+# ADD1 — From the monolith to microservices
+
+This file details the ADD process used to transform the Project 1 monolith into microservices. It follows the same logic as the [Project 1 ADD](../../Docs/DocsMasterDegree/system-to-be/ADD.md), Steps 1–8.
+
+It is an individual proposal and does not change [`microservices/ADD`](../ADD). Values marked *proposed* wait for the PO. The monolith was measured on 2026-12-30. The microservices were not measured yet.
+
+## Design iterations
+
+| Iteration | Question | Main decision |
+|---|---|---|
+| 1 — [Decomposition](Decomposition.md) | Which entities become microservices? | Six services, each one divided into Command (C) and Query (Q). |
+| 2 — [Performance](Performance.md) | How can the LMS answer more requests in a peak? | Reads do not compete with changes and login. The Top 5 is not calculated in every request. |
+| 3 — [Scalability](Scalability.md) | How can several instances work together? | C has the original data, and each Q has its own copy. |
+| 4 — [Elasticity](Elasticity.md) | How can capacity follow demand? | A controller adds and removes Q instances. |
+| 5 — [Availability](Availability.md) | How can the LMS continue when something fails? | C and Q fail separately, and processes use sagas with an orchestrator. |
+| 6 — [Configurability](Configurability.md) | How can this be adjusted without changing code? | Settings outside the image, each one with one owner. |
+
+The first iteration is about **entities**. The others are about the **whole system**, and say what changes in each service. The order matters: elasticity needs scalability, and scalability needs C and Q.
+
+## Requirements
+
+### Non-functional requirements
+
+| ID | Requirement | Source |
+|---|---|---|
+| NFR-1 | Improve availability. | P2, C2 |
+| NFR-2 | Increase performance by 25% in high demand (more than **150 requests per second**). | P2, C2 |
+| NFR-3 | Use hardware parsimoniously. Peaks above 150 requests per second occur seldom. | P2, C2 |
+| NFR-4 | Clients are not affected by API changes. | P2, C2 |
+| NFR-5 | Follow API-led connectivity. | P2, C2 |
+| NFR-6 | Preserve existing functionality and configurability. | P2 |
+| NFR-7 | At least two instances of each service in production and in staging. | ODSOFT |
+| NFR-8 | Update each service alone, without downtime, and return to the previous version if it is unhealthy. | ODSOFT |
+| NFR-9 | Performance is never below the monolith, in any operation. | Group |
+
+### New functional requirements
+
+| ID | Requirement | Services | State |
+|---|---|---|---|
+| P2-FR1 | Consolidate a genre into another one with a single request. | Genres, Books, Readers | Designed |
+| P2-FR2 | Close a reader's membership and disable the account, if there are no active loans. | Readers, Lending, Users/Auth | Designed |
+| P2-FR3 | Report the loss of a book copy with an active loan. | Lending, Books, Readers | Implemented (`70d53ce`) |
+
+All Project 1 functionality is preserved, with the same URLs.
+
+### Constraints
+
+Class guidance:
+
+- Each microservice is divided into **Command** (`POST`, `PUT`, `PATCH`, `DELETE`) and **Query** (`GET`), for example AuthorsC and AuthorsQ.
+- RabbitMQ between services, with publishers and receivers.
+- H2 as database.
+- Sagas with an orchestrator.
+- Notifications in Lending.
+
+Everything runs on one machine.
+
+## Baseline — what was measured
+
+The group measured the monolith with k6 ([test guide](../../performance/README.md), [last report](../../performance/results/all-202612301525.md)), with 2 CPUs and 1 GB of memory.
+
+| Result | Value |
+|---|---|
+| Highest rate that passed (Y) | **150 requests per second** |
+| Goal, 25% more | **188 requests per second** |
+| 95th percentile at 150 requests per second | 65 ms |
+
+Where the time goes, at 130 to 140 requests per second:
+
+| Operation | Requests | Response time |
+|---|---|---|
+| Login | 4% | **25%** |
+| Top 5 books and Top 5 authors | 3% | **24%** |
+| All the others | 93% | 51% |
+
+The last column is an estimate: median time × number of requests, from the [12:25](../../performance/results/all-202612301225.md) and [14:51](../../performance/results/all-202612301451.md) reports.
+
+**Reading:** the monolith is not slow in simple searches, which take 3 to 5 ms. Three operations use half of the time. The design attacks them first.
+
+**Limit of the measurement:** 150 passed only once, and 160 failed only once, in a test of one minute. It must be repeated before the final comparison.
+
+## Quality Attribute Scenarios
+
+The numbers are used only in ADD1.
+
+### Performance
+
+#### QAS1 – High demand
+
+| Element | Statement |
+|---|---|
+| Stimulus | More than 150 requests per second, with the request mix of the k6 test. |
+| Stimulus source | Readers and librarians. |
+| Environment | High demand. |
+| Artifact | All services, with the same 2 CPUs as the monolith. |
+| Response | The requests are answered correctly. |
+| Response measure | At least 188 requests per second. At most 5% of the requests take more than 2 seconds, fail or are not sent, as in the k6 test. |
+
+#### QAS2 – Writing while another service is slow
+
+| Element | Statement |
+|---|---|
+| Stimulus | Genres or Users/Auth takes 5 seconds to answer. |
+| Stimulus source | The slow service. |
+| Environment | Normal operation. |
+| Artifact | BooksC and ReadersC. |
+| Response | Only the request that needs the slow service is delayed. |
+| Response measure | The p95 of the other writes grows less than 10% *(proposed)*. |
+
+#### QAS10 – Comparison with the monolith
+
+| Element | Statement |
+|---|---|
+| Stimulus | Users read and change data. |
+| Stimulus source | Readers, librarians and administrators. |
+| Environment | Any demand that the monolith supports, up to 150 requests per second. |
+| Artifact | All services, with the same 2 CPUs as the monolith. |
+| Response | Each operation is answered at least as well as in the monolith. |
+| Response measure | For each operation, throughput is not lower and the 95th percentile is not higher than in the monolith. P2-FR1 to P2-FR3 are not compared, because the monolith does not have them. |
+
+### Scalability
+
+#### QAS3 – Adding an instance
+
+| Element | Statement |
+|---|---|
+| Stimulus | One more instance of C or Q of a service is started. |
+| Stimulus source | Administrator or scaling controller. |
+| Environment | Normal operation or high demand. |
+| Artifact | Any of the six services. |
+| Response | All instances receive requests and work with the same data. |
+| Response measure | 0 lines of code changed. 0 repeated loan numbers or notifications. Copies are equal within 5 seconds *(proposed)*. |
+
+### Elasticity
+
+#### QAS4 – Demand rises and falls
+
+| Element | Statement |
+|---|---|
+| Stimulus | Demand goes above the upper limit, and later below the lower limit. |
+| Stimulus source | Readers and librarians. |
+| Environment | Minimum capacity in use. |
+| Artifact | Scaling controller and Q instances. |
+| Response | A Q instance is added, and removed when it is no longer needed. |
+| Response measure | Ready within 90 seconds. Back to the minimum within 10 minutes. 0 requests lost by the reduction *(proposed)*. |
+
+### Availability
+
+#### QAS5 – An instance or a service stops
+
+| Element | Statement |
+|---|---|
+| Stimulus | C or Q of a service stops, or a whole service or RabbitMQ stops for 2 minutes. |
+| Stimulus source | Failure of the process. |
+| Environment | Normal operation. |
+| Artifact | The elements that continue. |
+| Response | If Q stops, C answers the reads. If C stops, reads continue and changes wait for its restart. The other services continue. |
+| Response measure | At least 99% of the reads succeed. Changes are accepted again within 60 seconds. Refused requests answer within 3 seconds *(proposed)*. 0 confirmed changes lost. |
+
+#### QAS6 – A process that changes several services fails
+
+| Element | Statement |
+|---|---|
+| Stimulus | A participant refuses its step or does not answer. |
+| Stimulus source | Failure, or a rule such as an active loan. |
+| Environment | P2-FR1, P2-FR2 or P2-FR3 is running. |
+| Artifact | Orchestrator and participants. |
+| Response | The steps already done are undone, and the librarian receives the reason. |
+| Response measure | No service stays in a partial state, also after a restart. |
+
+#### QAS7 – A service is updated
+
+| Element | Statement |
+|---|---|
+| Stimulus | A new version of one service is deployed. |
+| Stimulus source | Administrator or pipeline. |
+| Environment | Normal operation. |
+| Artifact | The updated service. |
+| Response | The new instance starts before the old one stops. An unhealthy version returns to the previous one. |
+| Response measure | At least 99% of the requests succeed *(proposed)*. No other service is deployed. |
+
+### Configurability
+
+#### QAS8 – Changing a setting
+
+| Element | Statement |
+|---|---|
+| Stimulus | The number of instances, a time limit, or a Project 1 setting must change. |
+| Stimulus source | Administrator. |
+| Environment | Setup or deployment time. |
+| Artifact | Settings of one service. |
+| Response | The new value is read and checked at startup. |
+| Response measure | 0 lines of code changed. Only the owner of the setting restarts. An invalid value stops the startup. |
+
+### Compatibility
+
+#### QAS9 – Changing an API or an event
+
+| Element | Statement |
+|---|---|
+| Stimulus | A developer changes an API or an event of one service. |
+| Stimulus source | Developer. |
+| Environment | Development and CI. |
+| Artifact | API and event contracts. |
+| Response | The provider is checked against what its consumers use. |
+| Response measure | An incompatible change fails the build. |
+
+## Prioritization
+
+| Scenario | Importance | Risk / Difficulty | Priority |
+|---|---|---|---|
+| QAS1, QAS3, QAS6, QAS10 | High | High | 1 |
+| QAS5, QAS7 | High | Medium | 1 |
+| QAS4 | High | High | 2 |
+| QAS2 | Medium | Low | 2 |
+| QAS9 | High | Medium | 2 |
+| QAS8 | Medium | Low | 3 |
+
+QAS4 is after QAS3 because it depends on it.
+
+## As-is view
+
+![N2 physical view as-is](Images/AsIs-N2-Physical.png)
+
+One JAR and one database file. A peak in searches needs a copy of everything, a failure stops everything, and a change needs a deployment of everything.
+
+The six services already exist in a first version (`865434a`), with one instance of each and **without the division into C and Q**.
+
+## To-be views
+
+### N2 — Logical view
+
+![N2 logical view to-be](Images/ToBe-N2-Logical.png)
+
+### N2 — Physical view and mapping
+
+![N2 physical view to-be](Images/ToBe-N2-Physical.png)
+
+| Service | Code | Command | Query |
+|---|---|---|---|
+| Books | `bookmanagement`, `bibliographicmanagement` | BooksC | BooksQ |
+| Authors | `authormanagement` | AuthorsC | AuthorsQ |
+| Genres | `genremanagement` | GenresC | GenresQ |
+| Readers | `readermanagement` | ReadersC | ReadersQ |
+| Lending | `lendingmanagement`, `notificationmanagement` | LendingC | LendingQ |
+| Users/Auth | `usermanagement`, `auth` | UsersC, with the login | UsersQ |
+
+C and Q of a service are the **same image**, with a different setting. Each C has one persistent H2 server. Each Q has its own temporary H2.
+
+**Cost:** 12 Java processes in normal operation, against one in the monolith. They must share the same 2 CPUs in the comparison. More processes do not create more CPU, so the gain must come from doing less work (Top 5, lists) and from waiting less (lock).
+
+## Traceability
+
+| Requirement | Scenario | Decisions | State of the code |
+|---|---|---|---|
+| NFR-4, NFR-5 | QAS9 | DEC-01 to DEC-05 | Services and gateway exist. C and Q, and contract tests, are missing. |
+| NFR-2, NFR-9 | QAS1, QAS2, QAS10 | PERF-01 to PERF-04 | Missing |
+| NFR-2, NFR-7 | QAS3 | SCAL-01 to SCAL-03 | Missing |
+| NFR-3 | QAS4 | ELAS-01, ELAS-02 | Missing |
+| NFR-1, NFR-7 | QAS5 | DEC-02, AVAI-01, AVAI-03 | Local copies and outbox exist. The rest is missing. |
+| NFR-8 | QAS7 | AVAI-02, CFG-03 | Missing |
+| P2-FR1, P2-FR2 | QAS6 | AVAI-04 | Missing |
+| P2-FR3 | QAS6 | AVAI-04 | Implemented |
+| NFR-6 | QAS8 | CFG-01, CFG-02 | Partial |
+
+## Evaluation plan
+
+C1 asks for a baseline, a changed version and representative evidence. Same machine, 2 CPUs in total, same data and requests, at least 3 times each.
+
+| Experiment | What is done | Scenario |
+|---|---|---|
+| E1 — Load | The k6 test of the group, with 150, 160, 170 and 188 requests per second after a warm-up, in the monolith and in the microservices. The operations are compared one by one. | QAS1, QAS3, QAS10 |
+| E2 — Slow service | Delay Genres and Users/Auth by 5 seconds | QAS2 |
+| E3 — Rise and fall | Normal demand, peak, normal demand | QAS4 |
+| E4 — Failures | Stop a Q, a C, a whole service, and RabbitMQ | QAS5 |
+| E5 — Processes | Fail a step of each process, repeat a message, restart the orchestrator | QAS6 |
+| E6 — Update | Deploy a good version and an unhealthy one | QAS7 |
+| E7 — Contract | Remove a field that a consumer uses | QAS9 |
+
+## Implementation order
+
+1. Repeat the baseline 3 times (E1).
+2. The role setting and the gateway routing. The services share the code, so this gives C and Q to all six.
+3. The event queue of each Q, and the H2 server of each C.
+4. P2-FR1 and P2-FR2.
+5. PERF-02 to PERF-04: Top 5, lists, remote waits and gateway connections.
+6. Docker Swarm, updates and the controller.
+7. Contract tests, and the experiments.
+
+## Differences from `microservices/ADD`
+
+To decide with the group:
+
+| Subject | ADD (Alexandre) | ADD1 | Reason in ADD1 |
+|---|---|---|---|
+| C and Q in all services | Yes | Yes | — |
+| No operation slower than the monolith | Required | Required | — |
+| Database | PostgreSQL and MongoDB | H2 | Class guidance, and the code already works with it |
+| Sagas | Choreography | Orchestrator | Class guidance |
+| Login | In the query instance | In the command instance | It is a `POST`, and passwords do not need to be copied |
+| Scaling | By hand | Automatic controller | NFR-3 asks for hardware according to demand |
+| Top 5 and reports | Prepared when each event arrives | Kept for a short time | Less code. E1 must show if it is enough |
+
+## Questions for the PO
+
+| Question | Assumption |
+|---|---|
+| Are 150 requests per second and the request mix accepted? | Yes |
+| Do one C and one Q count as the two instances of NFR-7, or does each role need two? | They count. The number is a setting, so it can change without code. |
+| How old can a read be? | 5 seconds |
+| Is a consolidated genre deleted? | Yes |
+| May a process answer `202` and finish later? | Yes |
+| Must a closed reader lose access immediately? | New loans are refused immediately. The token works until it expires. |

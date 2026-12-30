@@ -1,0 +1,29 @@
+@startuml
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam defaultFontSize 12
+skinparam ArrowColor black
+skinparam participantBackgroundColor #7DD0F5
+skinparam databaseBackgroundColor #7DD0F5
+title Change an author and read it (Command and Query)
+actor Librarian
+actor Reader
+participant Gateway as GW
+participant AuthorsC as AC
+participant RabbitMQ as MQ
+participant "AuthorsQ" as AQ #FFE08A
+participant "BooksC and BooksQ" as B
+Librarian -> GW : PATCH /api/authors/1
+GW -> AC : not a GET, so it goes to C
+AC -> AC : one transaction: save the author\nand its event (outbox)
+AC --> Librarian : 200
+AC -> MQ : authors.author.changed.v1
+MQ -> AQ : event
+AQ -> AQ : update its copy
+MQ -> B : event
+B -> B : update their copies
+Reader -> GW : GET /api/authors/1
+GW -> AQ : GET goes to Q
+AQ --> Reader : 200, from its own copy
+note over AC, AQ : If the event has not arrived yet, the reader sees the old data for some seconds.
+@enduml

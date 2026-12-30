@@ -1,0 +1,27 @@
+@startuml
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam defaultFontSize 12
+skinparam ArrowColor black
+skinparam participantBackgroundColor #7DD0F5
+skinparam databaseBackgroundColor #7DD0F5
+title Update of one service without downtime (example: AuthorsC)
+actor "Pipeline or\nadministrator" as P
+participant "Docker Swarm" as S #FFE08A
+participant "AuthorsC\nversion N" as O1
+participant "AuthorsC\nversion N+1" as N1 #FFE08A
+participant Gateway as GW
+P -> S : deploy image N+1 of Authors
+S -> N1 ** : start
+N1 -> N1 : connect to the H2 server, become ready
+alt The new version is ready and healthy
+  S -> GW : requests go to the new instance
+  S -> O1 : stop after the current requests
+else It is never ready, or fails the health check during the observation time
+  S -> N1 : stop
+  note over O1 : Version N continues to answer.
+  S -> S : return the service to image N
+  S --> P : update rolled back
+end
+note over O1, N1 : For a moment both use the same database. This is why C needs H2 in server mode.
+@enduml

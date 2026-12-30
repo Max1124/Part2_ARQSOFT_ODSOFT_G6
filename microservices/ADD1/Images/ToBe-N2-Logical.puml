@@ -1,0 +1,75 @@
+@startuml
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam defaultFontSize 12
+skinparam ArrowColor black
+skinparam component {
+  BackgroundColor #7DD0F5
+  BorderColor black
+}
+skinparam node {
+  BackgroundColor #DDF2FC
+  BorderColor black
+}
+skinparam artifact {
+  BackgroundColor #7DD0F5
+  BorderColor black
+}
+skinparam database {
+  BackgroundColor #7DD0F5
+  BorderColor black
+}
+skinparam queue {
+  BackgroundColor #7DD0F5
+  BorderColor black
+}
+skinparam rectangle {
+  BackgroundColor #DDF2FC
+  BorderColor black
+}
+title N2 - Logical view (to-be): six microservices, each with Command and Query
+legend right
+  C (Command): POST, PUT, PATCH, DELETE. Q (Query): GET.
+  Yellow: new role    Orange: C that also has an orchestrator (process layer)
+endlegend
+interface "LMS REST API (same URLs)" as API
+component "Gateway (experience layer)\nGET goes to Q, other methods go to C" as GW #FFE08A
+rectangle "Books" as RBooks {
+  component "BooksC\nchanges" as BooksC #FFE08A
+  component "BooksQ\nGET" as BooksQ #FFE08A
+}
+rectangle "Authors" as RAuthors {
+  component "AuthorsC\nchanges" as AuthorsC #FFE08A
+  component "AuthorsQ\nGET" as AuthorsQ #FFE08A
+}
+rectangle "Genres" as RGenres {
+  component "GenresC\nchanges\n+ consolidate genre" as GenresC #F7B267
+  component "GenresQ\nGET" as GenresQ #FFE08A
+}
+rectangle "Readers" as RReaders {
+  component "ReadersC\nchanges\n+ close membership" as ReadersC #F7B267
+  component "ReadersQ\nGET" as ReadersQ #FFE08A
+}
+rectangle "Lending" as RLending {
+  component "LendingC\nchanges\n+ report lost copy\n+ notifications" as LendingC #F7B267
+  component "LendingQ\nGET" as LendingQ #FFE08A
+}
+rectangle "Users/Auth" as RUsers {
+  component "UsersC\nchanges\n+ login" as UsersC #FFE08A
+  component "UsersQ\nGET" as UsersQ #FFE08A
+}
+queue "RabbitMQ: events, commands and replies" as MQ #FFE08A
+API -- GW
+GW --> RBooks
+GW --> RAuthors
+GW --> RGenres
+GW --> RReaders
+GW --> RLending
+GW --> RUsers
+RBooks <--> MQ
+RAuthors <--> MQ
+RGenres <--> MQ
+RReaders <--> MQ
+RLending <--> MQ
+RUsers <--> MQ
+@enduml

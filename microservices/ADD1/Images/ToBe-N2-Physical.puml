@@ -1,0 +1,66 @@
+@startuml
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam defaultFontSize 12
+skinparam ArrowColor black
+skinparam component {
+  BackgroundColor #7DD0F5
+  BorderColor black
+}
+skinparam node {
+  BackgroundColor #DDF2FC
+  BorderColor black
+}
+skinparam artifact {
+  BackgroundColor #7DD0F5
+  BorderColor black
+}
+skinparam database {
+  BackgroundColor #7DD0F5
+  BorderColor black
+}
+skinparam queue {
+  BackgroundColor #7DD0F5
+  BorderColor black
+}
+skinparam rectangle {
+  BackgroundColor #DDF2FC
+  BorderColor black
+}
+title N2 - Physical view and mapping (to-be)
+legend right
+  The part inside "one set for each service" exists six times:
+  Books, Authors, Genres, Readers, Lending and Users/Auth.
+endlegend
+actor "Clients" as C
+node "<<device>>\nDocker Swarm node" {
+  node "gateway (1)" {
+    artifact "nginx.conf" as N
+  }
+  artifact "Scaling controller\n(script + limits)" as SC
+  rectangle "one set for each service" as SET {
+    node "service-c (1)" {
+      artifact "service image : commit\nLMS_ROLE=command" as SVC
+    }
+    node "service-db (1)" {
+      database "H2 server\npersistent" as DC
+    }
+    node "service-q (1..2)" {
+      artifact "service image : commit\nLMS_ROLE=query" as SVQ
+      database "own H2, temporary" as DQ
+    }
+  }
+  node "rabbitmq (1)" {
+    queue "queue of each C +\nqueue of each Q instance" as Q
+  }
+}
+C --> N : HTTP
+N --> SVC : POST, PUT,\nPATCH, DELETE
+N --> SVQ : GET
+SVC --> DC
+SVQ --> DQ
+SVC <--> Q
+Q --> SVQ
+SC ..> N : request rate
+SC ..> SVQ : CPU, instances
+@enduml

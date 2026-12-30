@@ -1,0 +1,39 @@
+@startuml
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam defaultFontSize 12
+skinparam ArrowColor black
+skinparam participantBackgroundColor #7DD0F5
+skinparam databaseBackgroundColor #7DD0F5
+title Consolidate genre A into genre B (to-be, orchestrated saga)
+actor Librarian
+participant "GenresC\norchestrator" as G #FFE08A
+participant RabbitMQ as MQ
+participant BooksC as B
+participant ReadersC as R
+Librarian -> G : POST /api/genres/A/consolidation (target B)
+G -> G : one transaction: saga STARTED, A closed\nto new references, commands in the outbox
+G -> MQ : ReclassifyBooks, ReplaceInterests (sagaId, A, B)
+par
+  MQ -> B : ReclassifyBooks
+  B -> B : one transaction: refuse A from now on,\nmove the books, remember which ones
+  B -> MQ : BooksReclassified
+else
+  MQ -> R : ReplaceInterests
+  R -> R : one transaction: refuse A from now on,\nreplace A with B without duplicates
+  R -> MQ : InterestsReplaced
+end
+alt Both steps confirmed
+  MQ -> G : both replies
+  G -> G : one transaction: delete A, saga COMPLETED
+  G --> Librarian : 200 (202 if still running after the wait limit)
+else A step failed or the time limit passed
+  G -> G : saga COMPENSATING
+  G -> MQ : RestoreClassification, RestoreInterests
+  B -> MQ : ClassificationRestored
+  R -> MQ : InterestsRestored
+  MQ -> G : both confirmations
+  G -> G : reopen A, saga COMPENSATED
+  G --> Librarian : 409 with the reason
+end
+@enduml
