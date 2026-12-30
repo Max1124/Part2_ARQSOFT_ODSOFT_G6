@@ -1,29 +1,35 @@
 # ADD — Configurability
 
 Requirements and scenarios: [ADD.md](ADD.md).
-Extensibility design this document builds on: [Extensibility.md](Extensibility.md).
-Organization follows the faculty material *Something about Attribute-Driven Design 0.9*, Steps 1–8.
-Detailed rationale is recorded in the [technical memo](Technical%20Memos/Configurability/Authors_Microservice.md).
+The decisions apply to all services: Authors, Books, Genres, Readers, Lending and Users/Auth. Each service will have a technical memo with its own details. The first one is the [Authors memo](Technical%20Memos/Authors_Microservice.md).
 
 ## Step 1 — Review inputs
 
 ### Requirement
 
-#### Authors
+#### All services
 
-The Administrator must be able to change the databases, broker, messaging behaviour and number of instances of Authors without changing the source code. The drivers are QAS5, QAS6 and QAS7. The related requirements are X-FR1 to X-FR3 and the non-functional requirements for availability, performance and hardware use.
+The new architecture must keep the configurability of the monolith. The Administrator must be able to change the settings of each service without changing the source code. The drivers are QAS6 and QAS8. The related requirements are X-FR1, X-FR2, NFR6, BOK-FR9, RDR-FR7 and LEN-FR6.
+
+QAS6 applies to all services. QAS8 applies to Books and Lending because they own the settings that the monolith already had.
 
 ### Variation and configuration points
 
-#### Authors
+#### All services
 
 | Configuration point | When it can change |
 |---|---|
+| Role of the instance | Startup |
 | Addresses and credentials of the databases | Startup |
 | Address and credentials of the broker | Startup |
+| Photo folder of Authors, Books and Readers | Startup |
+| Bibliographic sources of Books | Startup |
+| Notification channels and lending policies of Lending | Startup |
 | Timeouts, prefetch, retries and outbox interval | Startup |
-| Number of instances | Deployment |
-| Destination of `/api/authors` in the gateway | Deployment |
+| CPU and memory limits | Deployment |
+| Destinations of each service in the gateway | Deployment |
+
+The number of query instances can also change while the system is running. This is described in [Elasticity](Elasticity.md).
 
 ## Step 2 — Establish goals and select inputs to be considered in the iteration
 
@@ -31,13 +37,13 @@ The Administrator must be able to change the databases, broker, messaging behavi
 
 | Iteration | Goal | Drivers / Related requirements | Design concepts to consider |
 |---|---|---|---|
-| Iteration 1 — Authors | Allow Authors to be configured and scaled without code changes. | QAS5, QAS6, QAS7. Related: X-FR1 to X-FR3 and the NFRs for availability, performance and hardware use. | Environment variables, profiles, startup validation, several instances with shared data |
+| Iteration 1 — All services | Allow each service to be configured without code changes. | QAS6, QAS8. Related: X-FR1, X-FR2, NFR6, BOK-FR9, RDR-FR7, LEN-FR6. | Environment variables, profiles, startup validation |
 
 ### Iteration 1
 
-#### Authors
+#### All services
 
-The goal is to keep all settings outside the code and allow several instances to work together. QAS6 comes first because QAS5 needs a database server that all instances can share. QAS7 completes the iteration.
+The goal is to keep all settings outside the code and to find wrong values before a service accepts requests. The settings that already exist in the monolith will move to the service that owns them.
 
 ### Iteration 2
 
@@ -47,119 +53,134 @@ The goal is to keep all settings outside the code and allow several instances to
 
 ### Elements to decompose
 
-#### Authors
+#### All services
 
-- **Settings:** read and checked when Authors starts.
-- **Database connections:** one for the command side and one for the query side.
+- **Settings:** read and checked when each instance starts.
+- **Database connection:** PostgreSQL for the command instance and MongoDB for the query instance.
 - **Broker connection:** used to publish and receive events.
-- **Outbox publisher:** must work correctly with several instances.
-- **Photo storage:** must be shared by all instances.
-- **Gateway route:** distributes requests between the instances.
+- **Photo storage:** shared by both roles of Authors, Books and Readers.
+- **Settings of the monolith:** bibliographic sources, notification channels and lending policies.
+- **Gateway routes:** one for reads and one for changes in each service.
 
 ## Step 4 — Choose one or more design concepts that satisfy the inputs of the iteration
 
 ### Design alternatives
 
-#### Authors
+#### All services
 
-Question: where should the Authors settings be kept?
+Question: where should the settings of each service be kept?
 
 | Alternative | Organization | Benefits | Costs / limitations |
 |---|---|---|---|
-| A — Settings in the code | Values are written in the source code. | It is simple to create. | Every change needs a new build. It does not respect QAS6 and QAS7. |
+| A — Settings in the code | Values are written in the source code. | It is simple to create. | Every change needs a new build. It does not respect QAS6 and QAS8. |
 | B — Central configuration server | All services read their settings from one service. | All settings are in one place. | It is one more service to run and keep available. |
 | C — Environment variables with profiles | Profiles hold the default values and environment variables replace them. | It is simple to use with Docker Compose. | Each change needs a restart. |
 
 ### Selected alternative
 
-#### Authors
+#### All services
 
-Alternative C was selected. It supports QAS5, QAS6 and QAS7 without adding another service. A restart is acceptable because the scenarios allow it.
+Alternative C was selected. It supports QAS6 and QAS8 without adding another service. A restart is acceptable because the scenarios allow it.
 
 #### Selected tactics
 
-##### Authors
+##### All services
 
-| Tactic | Use in Authors | Drivers |
+| Tactic | Use in each service | Drivers |
 |---|---|---|
-| Defer binding | Settings are read at startup and the number of instances is set at deployment. | QAS5, QAS6, QAS7 |
+| Defer binding | Settings are read at startup. | QAS6, QAS8 |
 | Encapsulate | Repositories hide where the databases are running. | QAS6 |
-| Use an intermediary | The gateway hides the number of instances from clients. | QAS5 |
 
 ### Supporting tactics
 
-#### Authors
+#### All services
 
-- **Maintain multiple copies of computations:** several instances share the work during a peak (QAS5).
-- **Startup validation:** wrong settings are found before Authors accepts requests (QAS6).
-- **Retry:** temporary messaging failures are tried again before the message goes to the dead-letter queue (QAS7).
+- **Startup validation:** wrong settings are found before the service accepts requests.
 
 ## Step 5 — Instantiate architectural elements, allocate responsibilities, and define interfaces
 
 ### Tactics and design decisions
 
-#### Authors
+#### All services
 
 | ID | Design decision | Rationale |
 |---|---|---|
-| CFG-AUT-01 | Settings will be read from environment variables, with default values in the `local` and `deployment` profiles. | No change needs a new build. |
-| CFG-AUT-02 | Settings will be checked at startup. | An invalid value is found immediately and its name is shown. |
-| CFG-AUT-03 | The databases will be embedded in the `local` profile and will be servers in the `deployment` profile. | Local work is simple and instances can share data in deployment (QAS5, QAS6). |
-| CFG-AUT-04 | The broker address and credentials will be settings. | Authors can use another broker after one restart (QAS6). |
-| CFG-AUT-05 | Timeouts, prefetch, retries and the outbox interval will be settings. | The Administrator can adjust messaging to the demand (QAS7). |
-| CFG-AUT-06 | The number of instances will be set in the deployment file. | Hardware is used according to demand (QAS5). |
-| CFG-AUT-07 | The destination of `/api/authors` will be a gateway setting. | Requests can move from the monolith to Authors without affecting clients. |
+| MS-01 | The destinations of each service will be gateway settings. | Requests can move from the monolith to each service without affecting clients. |
+| MS-02 | The role of each instance will be a setting. | Both roles use the same build. |
+| MS-10 | Settings will be read from environment variables, with default values in the `local` and `deployment` profiles. They will be checked at startup. | No change needs a new build, and an invalid value is found immediately. |
+| MS-12 | Each setting of the monolith will be read only by the service that owns it. | A change does not restart other services. |
 
 ### Constraints
 
-#### Authors
+#### All services
 
 | ID | Constraint | Origin |
 |---|---|---|
-| CON-CFG-AUT-1 | A change of settings needs only one restart of Authors. | QAS6 and QAS7 |
-| CON-CFG-AUT-2 | A missing or invalid value stops the startup. | QAS6 |
-| CON-CFG-AUT-3 | All instances use the same data. | QAS5 |
-| CON-CFG-AUT-4 | The exchange name and routing keys are not configurable. | They are part of the contract with other services. |
-| CON-CFG-AUT-5 | Passwords are never saved in the repository or shown in messages. | Design decision |
+| CON-CFG-1 | A change of settings needs only one restart of the affected instance. | QAS6 |
+| CON-CFG-2 | A missing or invalid value stops the startup. | QAS6 |
+| CON-CFG-3 | The exchange names and routing keys are not configurable. | They are part of the contract with other services. |
+| CON-CFG-4 | Passwords are never saved in the repository or shown in messages. | Design decision |
 
 ### Responsibility assignment rationale
 
-#### Authors
+#### All services
 
 | Element | Responsibility | Related drivers |
 |---|---|---|
-| Deployment file | Define the number of instances and the environment variables. | QAS5 |
+| Deployment file | Define the environment variables and the limits of each instance. | QAS6 |
 | Profiles | Hold the default values of each environment. | QAS6 |
-| Settings objects | Hold and check the values. | QAS6, QAS7 |
-| Repositories | Access the configured databases. | QAS6 |
-| Outbox publisher | Reserve each event before sending it, so two instances do not send it at the same time. | QAS5 |
-| Shared photo storage | Give all instances access to the same photos. | QAS5 |
-| Gateway | Distribute requests between the instances. | QAS5 |
+| Settings objects | Hold and check the values. | QAS6, QAS8 |
+| Repositories | Access the configured database. | QAS6 |
 
 ### Connection of elements — Interface contracts
 
-#### Authors
+#### All services
 
 | Boundary | Input | Output / obligation |
 |---|---|---|
-| Startup | Profile and environment variables | Authors starts, or it stops and shows the name of the wrong setting. |
-| Databases | Address and credentials of each side | Each side uses its own database. |
-| Broker | Host, port, user and password | Authors publishes and receives events. If the broker is unavailable, the outbox keeps the events. |
-| Scaling | Number of instances | The gateway sends requests to all instances through the same URL. |
+| Startup | Role, profile and environment variables | The instance starts, or it stops and shows the name of the wrong setting. |
+| Database | Address and credentials | Each role uses its own database. |
+| Broker | Host, port, user and password | The service publishes and receives events. If the broker is unavailable, the outbox keeps the events. |
 
-The messaging settings are listed below.
+The settings below exist in every service. `<SERVICE>` is replaced by the name of the service, such as `AUTHORS`, `BOOKS` or `LENDING`. The addresses and credentials of the databases and broker are also settings.
 
-| Setting | Purpose | Valid values |
-|---|---|---|
-| `AUTHORS_BROKER_TIMEOUT_MS` | Time to wait for an answer from the broker. | Greater than 0 |
-| `AUTHORS_PREFETCH` | Number of messages received at a time. | Greater than 0 |
-| `AUTHORS_MAX_RETRIES` | Number of retries before a message goes to the dead-letter queue. | 0 or greater |
-| `AUTHORS_RETRY_DELAY_MS` | Time to wait between retries. | Greater than 0 |
-| `AUTHORS_OUTBOX_INTERVAL_MS` | Time between checks for events waiting in the outbox. | Greater than 0 |
+| Setting | Purpose | Valid values | Default |
+|---|---|---|---|
+| `<SERVICE>_ROLE` | Role of the instance. | `command` or `query` | None |
+| `<SERVICE>_PHOTOS_DIRECTORY` | Folder of the photos. It is used only by Authors, Books and Readers. | An existing folder | Set by the profile |
+| `<SERVICE>_BROKER_TIMEOUT_MS` | Time to wait for an answer from the broker. | Greater than 0 | 5000 |
+| `<SERVICE>_PREFETCH` | Number of messages received at a time. | Greater than 0 | 20 |
+| `<SERVICE>_MAX_RETRIES` | Number of retries before a message goes to the dead-letter queue. | 0 or greater | 3 |
+| `<SERVICE>_RETRY_DELAY_MS` | Time to wait between retries. | Greater than 0 | 2000 |
+| `<SERVICE>_OUTBOX_INTERVAL_MS` | Time between checks for events waiting in the outbox. | Greater than 0 | 1000 |
+| `<SERVICE>_OLD_EVENT_FORMAT` | Whether the events of the service will also be sent in the previous format during the migration. | `true` or `false` | `false` |
 
-### Technical Memo
+The settings of the monolith will keep their names, values and checks.
 
-[Configurability — Authors microservice](Technical%20Memos/Configurability/Authors_Microservice.md)
+| Service | Settings |
+|---|---|
+| Books | Bibliographic sources, their order, addresses and time limits |
+| Lending | Notification channels and lending policy values |
+
+The gateway will have two settings for each service.
+
+| Setting | Purpose |
+|---|---|
+| `<SERVICE>_COMMAND_UPSTREAM` | Destination of the changes. |
+| `<SERVICE>_QUERY_UPSTREAM` | Destination of the reads. |
+
+The services that take part in a saga will use the same saga settings.
+
+| Setting | Purpose | Valid values | Default |
+|---|---|---|---|
+| `LMS_SAGA_RETRY_DELAY_MS` | Time to wait before sending a saga event again. | Greater than 0 | 2000 |
+| `LMS_SAGA_MAX_ATTEMPTS` | Number of attempts to send the start event before the saga is undone. | Greater than 0 | 5 |
+| `LMS_SAGA_TIMEOUT_SECONDS` | Time to wait for the other services before the saga is undone. | Greater than 0 | 30 |
+| `LMS_SAGA_WAIT_MS` | Time that the client request waits for the result of the saga. | 0 or greater | 10000 |
+
+### Technical Memos
+
+- [Authors microservice](Technical%20Memos/Authors_Microservice.md)
 
 ## Step 6 — Sketch views and record decisions
 
@@ -169,19 +190,17 @@ The messaging settings are listed below.
 
 | Not addressed | Partially addressed | Addressed in the design |
 |---|---|---|
-| | Authors — QAS5: the shared photo storage is not chosen yet. | |
-| | | Authors — QAS6: profiles and environment variables select the databases and broker. |
-| | Authors — QAS7: the default messaging values are not defined yet. | |
+| | | QAS6: profiles and environment variables select the role, databases, broker and messaging values. |
+| | | QAS8: Books and Lending keep the settings of the monolith. |
 
 ### Analysis — Iteration 1
 
-#### Authors
+#### All services
 
-- **Goal:** the design allows Authors to be configured and scaled without code changes.
-- **Trade-off:** environment variables are simple, but each change needs a restart.
+- **Goal:** the design allows each service to be configured without code changes.
+- **Trade-off:** environment variables are simple, but each change needs a restart. The affected role stops for a short time unless a new instance starts first.
 - **Risk:** H2 and PostgreSQL may behave differently. The repositories will also be tested with PostgreSQL.
-- **Limit:** all instances share the same databases, so more instances will not always improve performance.
-- **Verification:** the checks in the technical memo will be run after the implementation.
+- **Verification:** the checks in the technical memo of each service will be run after the implementation.
 
 ### Analysis — Iteration 2
 
@@ -189,8 +208,6 @@ The messaging settings are listed below.
 
 ## Step 8 — Refine as necessary
 
-### Authors
+### All services
 
-- Define the default value of each messaging setting.
-- Choose the shared storage for the photos.
-- Update the Kanban after the implementation and its tests.
+- Define the final list of settings in the technical memo of each service.

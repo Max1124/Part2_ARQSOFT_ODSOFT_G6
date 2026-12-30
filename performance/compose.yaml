@@ -1,0 +1,58 @@
+# Monolith with test data and fake external services, for the performance tests.
+# The CPU and memory limits are the hardware of the test. Use the same total for the microservices.
+name: lms-performance
+
+x-monolith: &monolith
+  image: lms-monolith:performance
+  build: {context: .., target: users}
+  volumes:
+    - data:/data
+    - ./data:/setup:ro
+    - ../uploads-psoft-g1:/photos:ro
+  environment: &environment
+    SPRING_PROFILES_ACTIVE: loadtest
+    SPRING_DATASOURCE_URL: jdbc:h2:file:/data/lms;IGNORECASE=TRUE
+    SPRING_DATASOURCE_USERNAME: lms
+    SPRING_DATASOURCE_PASSWORD: lms
+    FILE_UPLOAD_DIR: /data/uploads
+    BIBLIOGRAPHIC_GOOGLE_BOOKS_URL: http://mocks:8000/google
+    BIBLIOGRAPHIC_OPEN_LIBRARY_URL: http://mocks:8000/open-library
+    NOTIFICATION_CHECK_CRON: '-'
+
+services:
+  prepare:
+    <<: *monolith
+    entrypoint: [sh, /setup/prepare.sh]
+
+  mocks:
+    image: node:22-alpine
+    command: [node, /mocks/server.js]
+    environment: {MOCK_DELAY_MS: '${MOCK_DELAY_MS:-0}'}
+    volumes: ['./mocks:/mocks:ro', 'data:/data:ro']
+    networks: {default: {aliases: [api.api-ninjas.com]}}
+    depends_on: {prepare: {condition: service_completed_successfully}}
+    healthcheck:
+      test: [CMD, wget, -qO-, http://127.0.0.1:8000/health]
+      interval: 2s
+      retries: 15
+
+  monolith:
+    <<: *monolith
+    # Every start restores the original test data. The heap is the one used in deploy/lms@.service.
+    entrypoint:
+      - sh
+      - -c
+      - rm -f /data/lms.* && cp /data/seeded.mv.db /data/lms.mv.db && exec java -Xmx384m
+        -Djavax.net.ssl.trustStore=/data/tls/trust.p12 -Djavax.net.ssl.trustStorePassword=loadtest -jar app.jar
+    ports: ['127.0.0.1:${LMS_PORT:-18080}:8080']
+    cpus: ${LMS_CPUS:-2}
+    mem_limit: ${LMS_MEMORY:-1g}
+    depends_on: {mocks: {condition: service_healthy}}
+    healthcheck:
+      test: [CMD, curl, -fs, -o, /dev/null, http://localhost:8080/api-docs]
+      interval: 3s
+      start_period: 60s
+      retries: 20
+
+volumes:
+  data:

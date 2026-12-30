@@ -3,21 +3,51 @@ This file details the ADD process used to migrate from a Monolith architecture t
 
 ## Design iterations
 
-- [Extensibility — roadmap and iterations](Extensibility.md): 
-- 
-- [Testability — roadmap and iterations](Testability.md):
-- 
-- [Configurability — roadmap and iterations](Configurability.md): 
-- 
+The documents below apply to all services: Authors, Books, Genres, Readers, Lending and Users/Auth.
+
+- [Availability — roadmap and iterations](Availability.md)
+- [Performance — roadmap and iterations](Performance.md)
+- [Scalability — roadmap and iterations](Scalability.md)
+- [Elasticity — roadmap and iterations](Elasticity.md)
+- [Configurability — roadmap and iterations](Configurability.md)
+
+Each service will also have a technical memo with its own details. Authors is the first one and serves as the baseline for the others.
+
+- [Technical memo — Authors microservice](Technical%20Memos/Authors_Microservice.md)
+
+### General design decisions
+These decisions apply to every service. The documents above explain them.
+
+| ID | Decision |
+|---|---|
+| MS-01 | The gateway keeps the URLs. It sends reads to the query instance and changes to the command instance. |
+| MS-02 | Each service has one command instance and one query instance. |
+| MS-03 | Each service has its own databases, with PostgreSQL for changes and MongoDB for queries. |
+| MS-04 | Services share data through versioned events in RabbitMQ. |
+| MS-05 | The data and its event are saved in the same transaction (Outbox). |
+| MS-06 | Each service answers its queries from its own data and from local copies that are already prepared. |
+| MS-07 | Docker restarts an instance that stops unexpectedly. |
+| MS-08 | A new instance starts before the old one stops. |
+| MS-09 | The Administrator adds a second query instance by hand during a peak. |
+| MS-10 | Settings are kept outside the code and checked at startup. |
+| MS-11 | Processes that change several services use a saga by choreography. |
+| MS-12 | Each setting of the monolith is read only by the service that owns it. |
+
 ## Requirements
 Below are listed the non-functional and functional requirements
 
 ### Non-functional requirements
-- The system must improve its availability.
-- The system must increase the performance by 25% when in high demand (i.e. >Y requests/period).
-- The system must use hardware parsimoniously, according to the runtime demanding of the system. Demanding peaks of >Y requests/period occur seldom.
-- The software clients should not be affected by the changes (if any) in the API, except in extreme  cases.
-- The system must adhere to the company’s SOA strategy of API-led connectivity
+- NFR1: The system must improve its availability. (brief)
+- NFR2: The system must increase the performance by 25% when in high demand (i.e. >150 requests per second). (brief, with the value measured in the monolith)
+- NFR3: The system must use hardware parsimoniously, according to the runtime demanding of the system. Demanding peaks of >150 requests per second occur seldom. (brief, with the value measured in the monolith)
+- NFR4: The software clients should not be affected by the changes (if any) in the API, except in extreme cases. (brief)
+- NFR5: The system must adhere to the company’s SOA strategy of API-led connectivity. (brief)
+- NFR6: The system must preserve the existing functionality and configurability. (brief)
+- NFR7: The performance must never be below that of the monolith. (group requirement)
+- NFR8: Each service must have one command instance and one query instance in normal operation. (group requirement)
+- NFR9: A change must appear in all queries within 5 seconds. This value will be revised if tests show that it cannot be met. (group proposal)
+
+High demand means more than 150 requests per second. The monolith sustained this rate for 5 minutes with 2 CPUs and 1 GB of memory, and did not sustain 160. The k6 reports are linked in [Performance](Performance.md#evidence-of-the-monolith-limit). The value depends on the request mix of the test and still needs confirmation by the PO.
 
 ### Functional requirements
 Existing functionality is preserved: client endpoints, roles and behaviour stay the same (NFR "clients should not be affected"). Each requirement is grouped under the microservice that owns it. Sprint 1 capabilities (US1–US14) remain applicable and keep their Sprint 1 IDs.
@@ -31,6 +61,7 @@ Existing functionality is preserved: client endpoints, roles and behaviour stay 
 - AUT-FR6: As a Reader, I want to know the books of an author, paginated.
 - AUT-FR7: As a Reader, I want to know the co-authors of an author and the books written together, paginated.
 - AUT-FR8: As a Reader, I want to know the Top 5 authors with the most lent books in the last year.
+- AUT-FR9: As a Librarian, I want to delete an author. An author with books cannot be deleted.
 
 #### Books
 - BOK-FR1: As a Librarian, I want to register a book with an optional photo.
@@ -75,7 +106,7 @@ Existing functionality is preserved: client endpoints, roles and behaviour stay 
 #### Cross-service requirements (introduced by the migration)
 - X-FR1: Each service is the only one that creates or changes its own data. Other services keep read copies updated by events.
 - X-FR2: Every change is published as a versioned event. A service never reads another service's database.
-- X-FR3: The gateway keeps the existing URLs and routes each one to the owning service.
+- X-FR3: The gateway keeps the existing URLs and routes each one to the owning service. It sends reads to the query instance and changes to the command instance. Searches that use `POST` and the login only read data, so they also go to the query instance.
 
 #### New functional requirements (Project 2)
 - P2-FR1 (Student A): As a Librarian, I want to consolidate a redundant genre into another existing genre through a single request, so that catalogue classifications and readers' interests remain consistent. Involves Genres, Books and Readers.
@@ -83,95 +114,147 @@ Existing functionality is preserved: client endpoints, roles and behaviour stay 
 - P2-FR3 (Student C): As a Librarian, I want to report the loss of a book copy on an active loan through a single request. It must close the loan with a loss outcome, mark the copy lost and unavailable, and block the reader from new loans, preserving the history. Involves Lending, Books and Readers.
 
 ## Quality Attribute Scenarios
-The microservices architecture must support **Extensibility**, **Configurability** and **Testability**. The following scenarios make these qualities concrete and measurable. They apply to every service; Authors is used as the example. Measures are group targets until the PO confirms them.
+The microservices architecture must improve **Availability**, **Performance**, **Scalability** and **Elasticity**, and keep the **Configurability** of the monolith. The following scenarios make these qualities concrete and measurable. They apply to every service, and Authors is used as the example. Each measure states its source.
 
-### Extensibility
+### Availability
 
-#### QAS1 – Adding a field to a service's data
-**Related requirements:** AUT-FR1, AUT-FR2, X-FR2, NFR "clients should not be affected"
-
-| Element | Statement |
-|---|---|
-| Stimulus | A new optional attribute must be stored and published (e.g., author nationality). |
-| Stimulus source | Developer, following a request from library management. |
-| Environment | Design and development time, with other services consuming the v1 events. |
-| Artifact | Owning service's model, API views and event contract. |
-| Response | The field is added to the owner and to its event as an optional field. The event stays compatible. Consumers that do not need it ignore it. |
-| Response measure | 0 changes in other services or the gateway. Existing API responses keep their fields. 100% of existing tests pass. |
-
-#### QAS2 – Adding a new query to a service
-**Related requirements:** AUT-FR6–AUT-FR8, X-FR1, X-FR3
+#### AV1 – An instance crashes
+**Related requirements:** NFR1, NFR8
 
 | Element | Statement |
 |---|---|
-| Stimulus | A new read endpoint is requested (e.g., authors of a genre). |
-| Stimulus source | Developer, following a request from library management. |
-| Environment | Design and development time. |
-| Artifact | Controller, service, repository and read copies of the owning service. |
-| Response | The query is answered from the service's own data and read copies, under its existing URL prefix. |
-| Response measure | Changes only in that service. No new request-time call to another service. No gateway change. Existing endpoints unchanged. |
+| Stimulus | An instance stops unexpectedly. |
+| Stimulus source | Hardware or software failure. |
+| Environment | Normal operation, with one command instance and one query instance. |
+| Artifact | The command or query instance of a service, and the gateway. |
+| Response | The instance is restarted without help. The other instance keeps working. The gateway reports that the stopped role is not available. |
+| Response measure | The instance accepts requests again within 60 seconds. 100% of the requests to the other role are not affected. |
+| Source of measure | Group proposal. |
 
-#### QAS3 – Adding a new consumer service
-**Related requirements:** X-FR1, X-FR2
-
-| Element | Statement |
-|---|---|
-| Stimulus | A new service (e.g., Reporting) needs data owned by others (e.g., authors and lendings). |
-| Stimulus source | Developer of the new service. |
-| Environment | Design and development time, with the other services in operation. |
-| Artifact | Event contracts and broker bindings. |
-| Response | The new service binds its own queue to the events and builds its read copies, using replay for past events. |
-| Response measure | 0 code changes in the producing services. Replay of past events reaches the new consumer. |
-
-#### QAS4 – Adding a new multi-service process
-**Related requirements:** P2-FR1, P2-FR2, P2-FR3
+#### AV2 – Another service stops
+**Related requirements:** NFR1, X-FR1, X-FR2
 
 | Element | Statement |
 |---|---|
-| Stimulus | A new process that changes data in several services through one request must be added (e.g., report a lost copy). |
-| Stimulus source | Developer, following a request from library management. |
-| Environment | Design and development time, with all services in operation. |
-| Artifact | Process coordination (commands, events, compensation) and the handlers of the involved services. |
-| Response | One service exposes the request and coordinates the steps. Each involved service adds only the handler for its own step. |
-| Response measure | 0 changes in services not involved. Existing endpoints and events unchanged. 100% of existing tests pass. |
+| Stimulus | A service becomes unavailable (e.g., Books or Lending, while Authors is used). |
+| Stimulus source | Failure of another service. |
+| Environment | Normal operation. |
+| Artifact | The remaining services and their copies of data. |
+| Response | The remaining services answer with the last data that they received. |
+| Response measure | 100% of the endpoints of the remaining services keep answering, except those that must change data in the stopped service. |
+| Source of measure | Group proposal. |
+
+#### AV3 – The broker stops during an update
+**Related requirements:** NFR1, X-FR2
+
+| Element | Statement |
+|---|---|
+| Stimulus | The broker stops while data is being changed (e.g., an author). |
+| Stimulus source | Failure of the broker. |
+| Environment | Normal operation. |
+| Artifact | Event publishing and receiving. |
+| Response | The service accepts the change, keeps the event and publishes it when the broker returns. |
+| Response measure | 0 events lost. All copies are up to date within 60 seconds after the broker returns. |
+| Source of measure | Group proposal. |
+
+#### AV4 – A new version of a service is deployed
+**Related requirements:** NFR1, NFR4, X-FR3
+
+| Element | Statement |
+|---|---|
+| Stimulus | A new version of a service is deployed. |
+| Stimulus source | Administrator. |
+| Environment | Normal operation, with clients using the service. |
+| Artifact | Service instances and gateway. |
+| Response | The new instance starts and becomes ready before the old one stops. |
+| Response measure | 0 failed requests. Clients use the same URLs. No other service is restarted. |
+| Source of measure | Group proposal. |
+
+### Performance
+
+#### PF1 – High demand
+**Related requirements:** NFR2
+
+| Element | Statement |
+|---|---|
+| Stimulus | The system receives more than 150 requests per second. |
+| Stimulus source | Users of all roles. |
+| Environment | High demand, with the same data and total CPU as the monolith. |
+| Artifact | All services. |
+| Response | The requests are answered correctly. |
+| Response measure | At least 25% more throughput than the monolith, which is 188 requests per second. 95% of the requests take less than 2 seconds. The memory used is recorded. |
+| Source of measure | The 25% is from the brief. Using throughput is the group's reading of the brief. The 150 requests per second were measured in the monolith ([k6 report](../../performance/results/all-202612301525.md)) and still need confirmation by the PO. The 95% and 2 seconds are a group proposal based on the ADD case study slides. |
+
+#### PF2 – Comparison with the monolith
+**Related requirements:** NFR7
+
+| Element | Statement |
+|---|---|
+| Stimulus | Users read and change data. |
+| Stimulus source | Users of all roles. |
+| Environment | Any level of demand that the monolith supports. |
+| Artifact | All services. |
+| Response | Each type of request is answered at least as well as in the monolith. |
+| Response measure | For each operation, throughput is not lower and the 95th percentile of the response time is not higher than in the monolith. P2-FR1 to P2-FR3 are excluded because the monolith does not have them. |
+| Source of measure | Group requirement. |
+
+### Scalability
+
+#### SC1 – Adding a query instance
+**Related requirements:** NFR2, NFR3, NFR8
+
+| Element | Statement |
+|---|---|
+| Stimulus | The query instances of a service grow from 1 to 2. |
+| Stimulus source | Administrator. |
+| Environment | High demand, with CPU available for the new instance. |
+| Artifact | Query instances, query database and gateway. |
+| Response | The gateway shares the reads between both instances. |
+| Response measure | The read throughput of the service grows by at least 50%. Data stays consistent. 0 lines of source code changed. No other service is scaled. |
+| Source of measure | Group proposal, to be confirmed by tests. |
+
+### Elasticity
+
+#### EL1 – Demand rises
+**Related requirements:** NFR2, NFR3
+
+| Element | Statement |
+|---|---|
+| Stimulus | Demand rises to 150 requests per second or more. |
+| Stimulus source | Users of all roles. |
+| Environment | Normal operation, with one command instance and one query instance. |
+| Artifact | Query instances and gateway. |
+| Response | The Administrator adds a second query instance by hand to each service that needs it. |
+| Response measure | The new instance receives requests within 90 seconds after the command. 0 requests fail because of the change. |
+| Source of measure | Group proposal. |
+
+#### EL2 – Demand falls
+**Related requirements:** NFR3, NFR8
+
+| Element | Statement |
+|---|---|
+| Stimulus | Demand falls below 150 requests per second. |
+| Stimulus source | Users of all roles. |
+| Environment | End of a peak, with two query instances. |
+| Artifact | Query instances and gateway. |
+| Response | The Administrator removes the second query instance. It finishes its requests and stops. |
+| Response measure | The service returns to one query instance within 5 minutes after the command. 0 failed requests. |
+| Source of measure | Group proposal. |
 
 ### Configurability
 
-#### QAS5 – Scaling a service at deployment
-**Related requirements:** NFR availability, performance under demand, parsimonious hardware
+#### QAS6 – Configuring a service at setup
+**Related requirements:** X-FR1, X-FR2, NFR6
 
 | Element | Statement |
 |---|---|
-| Stimulus | The Administrator wants N instances of a service during a peak and 1 otherwise (e.g., Authors). |
-| Stimulus source | Administrator. |
-| Environment | Deployment time. |
-| Artifact | Deployment descriptor, gateway routing, the service's persistence. |
-| Response | The instance count is set in deployment configuration. The gateway spreads requests across instances, which share the service's own database. |
-| Response measure | 0 lines of source code changed. Data stays consistent across instances. Clients use the same URLs. |
-
-#### QAS6 – Choosing persistence and broker at setup
-**Related requirements:** X-FR1, X-FR2, NFR availability
-
-| Element | Statement |
-|---|---|
-| Stimulus | The Administrator wants an embedded database for local work and a database server for deployment, and to point the service at a given broker. |
+| Stimulus | The Administrator changes the role of an instance, the databases, the broker, the photo folder or the messaging values. |
 | Stimulus source | Administrator. |
 | Environment | Setup / deployment time. |
 | Artifact | External configuration (environment variables, profiles) of each service. |
-| Response | Each service reads its database and broker settings at startup. Invalid or missing values stop startup with a message naming the setting. |
-| Response measure | 0 lines of source code changed and no recompilation. Takes effect after one restart of that service only. |
-
-#### QAS7 – Configuring messaging behaviour at setup
-**Related requirements:** X-FR2, NFR availability
-
-| Element | Statement |
-|---|---|
-| Stimulus | The Administrator wants to tune timeouts, prefetch and retry/dead-letter handling. |
-| Stimulus source | Administrator. |
-| Environment | Setup / deployment time. |
-| Artifact | Messaging configuration of each service. |
-| Response | The values are read at startup. Invalid messages still go to the dead-letter queue. |
-| Response measure | 0 lines of source code changed. Takes effect after one restart. No event lost while the broker is down: the outbox keeps it. |
+| Response | Each instance reads its settings at startup. Invalid or missing values stop startup with a message naming the setting. |
+| Response measure | 0 lines of source code changed and no recompilation. Only the affected instances are restarted. |
+| Source of measure | Group proposal. |
 
 #### QAS8 – Keeping Sprint 1 setup configuration per owning service
 **Related requirements:** BOK-FR9, RDR-FR7, LEN-FR6 (Sprint 1 US5, US9, US10)
@@ -184,44 +267,22 @@ The microservices architecture must support **Extensibility**, **Configurability
 | Artifact | External configuration of Books (sources) and Lending (channels, policy parameters). |
 | Response | Only the owning service reads and validates that configuration. Invalid values stop that service's startup, as in Sprint 1. |
 | Response measure | 0 lines of source code changed. Only the owning service restarts. Other services keep running. |
+| Source of measure | Group proposal. |
 
-### Testability
+### Multi-service processes
 
-#### QAS9 – Testing a service in isolation
-**Related requirements:** AUT-FR1–AUT-FR8 (same for each service's FRs)
-
-| Element | Statement |
-|---|---|
-| Stimulus | A developer needs to test one service's endpoints and rules (e.g., Authors). |
-| Stimulus source | Developer / CI pipeline. |
-| Environment | Development and CI, without the other services or a broker running. |
-| Artifact | Controller, service and repository; event publisher behind an interface. |
-| Response | The publisher and read copies are replaced by test doubles or seeded data. Tests check the API responses and the events the service would publish. |
-| Response measure | 100% of these tests run without other services or a broker. Each endpoint has at least one passing and one failing case. |
-
-#### QAS10 – Contract testing events between services
-**Related requirements:** X-FR2, QAS1
+#### QAS4 – Adding a new multi-service process
+**Related requirements:** P2-FR1, P2-FR2, P2-FR3
 
 | Element | Statement |
 |---|---|
-| Stimulus | A developer changes an event a service publishes or consumes. |
-| Stimulus source | Developer / CI pipeline. |
-| Environment | CI. |
-| Artifact | Event contracts (v1) and the receivers that map them to read copies. |
-| Response | Contract tests check published events against the schema, and consumed events against the read-copy mapping. |
-| Response measure | An incompatible change fails the build before deployment. Invalid contracts are rejected in tests and go to dead letter. |
-
-#### QAS11 – Testing messaging guarantees
-**Related requirements:** X-FR1, X-FR2, NFR availability
-
-| Element | Statement |
-|---|---|
-| Stimulus | A developer needs to verify delivery when events are duplicated, out of order, or the broker is down. |
-| Stimulus source | Developer / CI pipeline. |
-| Environment | Integration stage with a real broker in containers. |
-| Artifact | Outbox, inbox, receivers and publishers. |
-| Response | Tests send duplicates and old versions, and stop the broker during a write. |
-| Response measure | Duplicates change nothing. Old versions are rejected. Events written while the broker is down are published after it returns. These tests run in a stage separate from the unit tests. |
+| Stimulus | A new process that changes data in several services through one request must be added (e.g., report a lost copy). |
+| Stimulus source | Developer, following a request from library management. |
+| Environment | Design and development time, with all services in operation. |
+| Artifact | Saga events (start, result and revert) and the handlers of the involved services. |
+| Response | One service exposes the request, publishes the start event and keeps the state of the process. Each involved service reacts to the events and adds only the handler for its own step. |
+| Response measure | 0 changes in services not involved. Existing endpoints and events unchanged. 100% of existing tests pass. |
+| Source of measure | Group proposal. |
 
 #### QAS12 – Testing multi-service processes
 **Related requirements:** P2-FR1, P2-FR2, P2-FR3
@@ -231,9 +292,10 @@ The microservices architecture must support **Extensibility**, **Configurability
 | Stimulus | A developer needs to verify a process across services, including a failing step (e.g., closing a membership when the reader has an active loan). |
 | Stimulus source | Developer / CI pipeline. |
 | Environment | System test stage with all services, gateway and broker in containers. |
-| Artifact | The coordinating service and the handlers of the involved services. |
+| Artifact | The service that starts the process and the handlers of the involved services. |
 | Response | Tests drive the process through the gateway and check the final state in every involved service. Failing steps are injected. |
 | Response measure | Every process has a success and a failure test. After a failure, no service is left in a partial state. History records are preserved. |
+| Source of measure | Group proposal. |
 
 ## Prioritization
 |Requirements|Risk/Difficulty|Importance/Probability|Priority|
@@ -242,6 +304,15 @@ The microservices architecture must support **Extensibility**, **Configurability
 |X-FR2|<span style="color:red">High</span>|<span style="color:red">High</span>|<span style="color:red">4</span>|
 |P2-FR2|<span style="color:red">High</span>|<span style="color:red">High</span>|<span style="color:red">4</span>|
 |P2-FR3|<span style="color:red">High</span>|<span style="color:red">High</span>|<span style="color:red">4</span>|
+|PF1|<span style="color:red">High</span>|<span style="color:red">High</span>|<span style="color:red">4</span>|
+|PF2|<span style="color:red">High</span>|<span style="color:red">High</span>|<span style="color:red">4</span>|
 |P2-FR1|<span style="color:yellow">Medium</span>|<span style="color:red">High</span>|<span style="color:orange">3</span>|
 |Keep old functionality|<span style="color:yellow">Medium</span>|<span style="color:red">High</span>|<span style="color:orange">3</span>|
+|AV1|<span style="color:yellow">Medium</span>|<span style="color:red">High</span>|<span style="color:orange">3</span>|
+|AV2|<span style="color:yellow">Medium</span>|<span style="color:red">High</span>|<span style="color:orange">3</span>|
+|AV3|<span style="color:yellow">Medium</span>|<span style="color:red">High</span>|<span style="color:orange">3</span>|
+|EL1, EL2|<span style="color:yellow">Medium</span>|<span style="color:red">High</span>|<span style="color:orange">3</span>|
+|SC1|<span style="color:yellow">Medium</span>|<span style="color:red">High</span>|<span style="color:orange">3</span>|
+|AV4|<span style="color:yellow">Medium</span>|<span style="color:red">High</span>|<span style="color:orange">3</span>|
 |X-FR3|<span style="color:green">Easy</span>|<span style="color:red">High</span>|<span style="color:yellow">2</span>|
+|QAS6, QAS8|<span style="color:green">Easy</span>|<span style="color:red">High</span>|<span style="color:yellow">2</span>|

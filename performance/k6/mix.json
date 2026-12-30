@@ -1,0 +1,17 @@
+{
+  "_comment": "Group proposal. The number of each module is its share of the requests. The numbers inside are the weights of its operations. 0 leaves an operation out of the full mix, but ONLY still runs it.",
+  "authors": { "share": 15, "operations": {
+    "get": 25, "search": 25, "books": 15, "coauthors": 10, "top5": 10, "photo": 10, "create": 2, "update": 3 } },
+  "books": { "share": 35, "operations": {
+    "get": 30, "searchTitle": 15, "searchGenre": 5, "searchAuthor": 10, "search": 10, "photo": 10, "top5": 3,
+    "suggestions": 5, "avgDuration": 2, "lookupIsbn": 3, "registerIsbn": 1, "create": 2, "update": 4 } },
+  "genres": { "share": 5, "operations": {
+    "list": 60, "top5": 10, "avgLendings": 10, "lendingsPerMonth": 7, "avgDurationPerMonth": 7, "change": 6 } },
+  "readers": { "share": 15, "operations": {
+    "me": 35, "get": 10, "byPhone": 5, "byName": 5, "search": 10, "photo": 10, "lendings": 10, "top5": 3,
+    "top5ByGenre": 2, "register": 3, "update": 5, "channels": 2, "listAll": 0 } },
+  "lending": { "share": 25, "operations": {
+    "get": 40, "search": 15, "overdue": 5, "avgDuration": 5, "change": 35 } },
+  "users": { "share": 5, "operations": {
+    "login": 85, "search": 5, "get": 5, "change": 5 } }
+}
