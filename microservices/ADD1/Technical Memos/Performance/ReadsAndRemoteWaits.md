@@ -1,6 +1,6 @@
 # Technical Memo — PERF: Expensive operations and remote waits
 
-Related iteration: [Performance](../../Performance.md). Drivers: QAS1, QAS2 and QAS10. Requirements: NFR-2 and NFR-9.
+Related iteration: [Performance](../../Performance.md). Drivers: QAS1, QAS2 and QAS10. Requirements: NFR-2 and NFR-9. Faculty basis: ARQSOFT Project 2, section 1.3.1; C2 ASR-PERF. NFR-9 is a decision of the group.
 
 ## Issue
 
@@ -56,6 +56,8 @@ The work that is removed is the one that costs most. The reports can be 60 secon
 - The reservation of genres in Readers uses the reader number, which exists only after the lock. It needs another key.
 
 ## Verification
+
+*Planned, not run yet. Only the [baseline](../../ADD1.md#baseline--what-was-measured) of the monolith was measured.*
 
 - E1: the k6 test of the group, before and after, comparing each operation (QAS10). Measure PERF-03 alone, to know its effect.
 - E2: delay Genres and Users/Auth, and measure the other changes.

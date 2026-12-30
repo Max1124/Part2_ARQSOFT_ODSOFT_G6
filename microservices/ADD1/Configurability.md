@@ -2,7 +2,7 @@
 
 **In short:** the Project 1 settings stay the same, each one in the service that owns it. The role (C or Q), the number of instances and the time limits are also settings.
 
-Requirements and scenarios: [ADD1.md](ADD1.md). Project 1 design: [Configurability](../../Docs/DocsMasterDegree/system-to-be/Configurability.md). Detailed rationale: [technical memo](Technical%20Memos/Configurability/SettingsByService.md).
+Requirements and scenarios: [ADD1.md](ADD1.md). Project 1 design: [Configurability](../../Docs/DocsMasterDegree/system-to-be/Configurability.md).
 
 ## Step 1 — Review inputs
 
@@ -55,6 +55,10 @@ It keeps the Project 1 mechanism. C and Q restart separately, so the reads conti
 | CFG-01 | Settings are environment variables, checked at startup. | An invalid value is found immediately, as in Project 1. | Partial: the new ones are not checked |
 | CFG-02 | The Project 1 settings keep their names and have one owner. The deployment file shows them. | Only the owner restarts (NFR-6). | Partial |
 | CFG-03 | Each service has its own image, used by C and Q. The role and the number of instances are deployment settings. | A service can change alone (NFR-8), and C and Q always have the same version. | Missing: five services share one image |
+
+### Technical memo
+
+[Settings by service](Technical%20Memos/Configurability/SettingsByService.md): the name, the default value and the owner of each setting.
 
 ## Step 6 — Views
 

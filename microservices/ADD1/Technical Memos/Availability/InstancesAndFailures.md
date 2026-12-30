@@ -1,6 +1,6 @@
 # Technical Memo — AVAI: Instances, failures and updates
 
-Related iteration: [Availability](../../Availability.md). Drivers: QAS5 and QAS7. Requirements: NFR-1, NFR-7, NFR-8.
+Related iteration: [Availability](../../Availability.md). Drivers: QAS5 and QAS7. Requirements: NFR-1, NFR-7, NFR-8. Faculty basis: ARQSOFT Project 2, section 1.3.1; C2 ASR-AVAIL; ODSOFT Project 2, sections 1.4.1 and 1.4.2.
 
 ## Issue
 
@@ -16,7 +16,12 @@ C and Q in different processes, managed by Docker Swarm. The gateway uses C when
 
 ## Adopt the following tactics
 
-- **Redundancy**, **Restart**, **Health check**, **Removal from Service**, **Graceful Degradation** and **Rollback**.
+- **Redundancy:** reads can be answered by Q or by C.
+- **Restart:** Swarm replaces an instance that stops.
+- **Health check** and **Removal from Service:** only ready instances receive requests.
+- **Graceful Degradation:** the other services continue with their local copies.
+- **Retry:** saved events are sent again when RabbitMQ returns.
+- **Rollback:** an unhealthy version is replaced by the previous one.
 
 ## Factors
 
@@ -56,6 +61,8 @@ A failure of C or Q does not stop the reads. Changes of one service can stop for
 - The pipelines still deploy the monolith.
 
 ## Verification
+
+*Planned, not run yet.*
 
 - E4: stop a Q, a C, a whole service, and RabbitMQ, during reads and changes.
 - E6: deploy a good version, one that never becomes ready, and one that becomes unhealthy.

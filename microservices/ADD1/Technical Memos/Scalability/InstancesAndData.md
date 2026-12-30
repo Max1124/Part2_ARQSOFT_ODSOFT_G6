@@ -1,6 +1,6 @@
 # Technical Memo — SCAL: Instances and data
 
-Related iteration: [Scalability](../../Scalability.md). Driver: QAS3. Requirements: NFR-2 and NFR-7.
+Related iteration: [Scalability](../../Scalability.md). Driver: QAS3. Requirements: NFR-2 and NFR-7. Faculty basis: ARQSOFT Project 2, sections 1.2 and 1.3.1; C2 ASR-PERF; ODSOFT Project 2, section 1.4.2.
 
 ## Issue
 
@@ -56,7 +56,7 @@ There are no conflicts to solve, and reads scale. Changes do not scale, and the 
 - **C and Q in the same database:** simpler, but they compete and fail together.
 - **Own database in each C:** repeated loan numbers and primary keys.
 - **PostgreSQL for C:** better for several instances. It needs changes in the SQL that is specific to H2, in 3 classes. It is the plan if H2 in server mode fails.
-- **MongoDB for Q:** documents ready to read, but all queries must be written again.
+- **MongoDB for Q (Polyglot Persistence):** documents ready to read, but the queries must be written again. If the PO confirms that it is mandatory, AuthorsQ is the first one: it has only six `GET` operations, and its Top 5 is one of the most expensive.
 - **H2 for both, with a copy for each Q (selected).**
 
 ## Pending issues
@@ -65,6 +65,8 @@ There are no conflicts to solve, and reads scale. Changes do not scale, and the 
 - If there is no time for the snapshot, use the replay that already exists. It is slower, because it sends the history to all services.
 
 ## Verification
+
+*Planned, not run yet.*
 
 - Create two loans and register two readers at the same time, in two C: no repeated number.
 - Run the notification check with two LendingC: one message for each reader.

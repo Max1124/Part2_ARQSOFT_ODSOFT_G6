@@ -2,7 +2,7 @@
 
 **In short:** C and Q of a service fail separately. When Q stops, C answers the reads. When C stops, reads continue. When a service stops, the others continue with their local copies. When a process changes several services, an orchestrator finishes it or undoes it.
 
-Requirements and scenarios: [ADD1.md](ADD1.md). Detailed rationale: [instances and failures](Technical%20Memos/Availability/InstancesAndFailures.md) and [multi-service processes](Technical%20Memos/Availability/MultiServiceProcesses.md).
+Requirements and scenarios: [ADD1.md](ADD1.md).
 
 ## Step 1 — Review inputs
 
@@ -62,8 +62,9 @@ T3 follows the class guidance and needs no new service. U2 uses less hardware.
 | AVAI-02 | Docker Swarm replaces failed instances, starts the new version before it stops the old one, and returns to the previous version if the new one is unhealthy. | Updates without downtime (QAS7). | Missing |
 | AVAI-03 | Services use local copies and save their events. A request that needs a stopped service receives `503` quickly. | A failure stays in one service (QAS5). | Partial: the wait is still 10 seconds |
 | AVAI-04 | Each process is a saga. The service that receives the request orchestrates it and saves its state. | No partial changes (QAS6). | Only P2-FR3 |
+| AVAI-05 | Books has the number of copies of each book. LendingC refuses a loan when all the available copies are lent. | A lost copy becomes unavailable for lending (P2-FR3). | Missing |
 
-### What happens when something stops
+### Failure propagation — what happens when something stops
 
 | Stopped | Continues | Refused |
 |---|---|---|
@@ -86,6 +87,11 @@ T3 follows the class guidance and needs no new service. U2 uses less hardware.
 
 The answer is `200` when it is completed, `202` when it is still running, and `409` when it was refused or undone.
 
+### Technical memos
+
+- [Instances, failures and updates](Technical%20Memos/Availability/InstancesAndFailures.md): the health checks, the update of a version, and why there are not two C and two Q (AVAI-01 to AVAI-03).
+- [Processes that change several services](Technical%20Memos/Availability/MultiServiceProcesses.md): the three new features, step by step, and how each one is undone (AVAI-04 and AVAI-05).
+
 ## Step 6 — Views
 
 ### Close a membership
@@ -107,6 +113,7 @@ Lending comes first because it is the one that can refuse.
 | Partially addressed | Addressed in the design |
 |---|---|
 | Automatic return to the previous version works only during the update | QAS5, QAS6, QAS7 |
+| P2-FR3: the copy is not unavailable yet (AVAI-05) | |
 
 - **Trade-off:** continuity and consistency, but more processes to run and sagas to test.
 - **Limit:** there is one C for each service, so changes stop until it restarts, within 60 seconds. If NFR-7 needs two of each role, SCAL-01 allows it, but the processes change from 12 to 24.

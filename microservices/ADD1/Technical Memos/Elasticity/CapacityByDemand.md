@@ -1,6 +1,6 @@
 # Technical Memo — ELAS: Capacity by demand
 
-Related iteration: [Elasticity](../../Elasticity.md). Driver: QAS4. Requirement: NFR-3.
+Related iteration: [Elasticity](../../Elasticity.md). Driver: QAS4. Requirement: NFR-3. Faculty basis: ARQSOFT Project 2, section 1.3.1; C2 ASR-ELAST.
 
 ## Issue
 
@@ -16,7 +16,9 @@ A small controller watches the reads and changes the number of BooksQ instances 
 
 ## Adopt the following tactics
 
-- **Monitor**, **Schedule Resources According to Demand** and **Bound the Use of Resources**.
+- **Monitor:** the controller measures the read rate and the CPU of each Q.
+- **Schedule Resources According to Demand:** it adds or removes one instance.
+- **Bound the Use of Resources:** there is a minimum and a maximum of instances.
 
 ## Factors
 
@@ -44,5 +46,7 @@ The extra instance exists only during the peak. The cost is a delay at the start
 - **Docker Swarm with a controller (selected).**
 
 ## Verification
+
+*Planned, not run yet.*
 
 E3: normal demand, peak, normal demand. Record instances, CPU, memory, p95 and errors in time. Keep demand near a limit for 10 minutes: the number cannot change repeatedly.

@@ -17,6 +17,12 @@ It is an individual proposal and does not change [`microservices/ADD`](../ADD). 
 
 The first iteration is about **entities**. The others are about the **whole system**, and say what changes in each service. The order matters: elasticity needs scalability, and scalability needs C and Q.
 
+## Starting point
+
+ADD1 starts from the **Project 1 monolith** (`70003e6`), as accepted by the teacher. It has the functionality that must be preserved: books, loans, policies, notifications and bibliographic sources. It is also the as-is and the measured baseline.
+
+The teacher's `lms-books` example was used as a reference for publishers, receivers and queues in RabbitMQ.
+
 ## Requirements
 
 ### Non-functional requirements
@@ -37,9 +43,9 @@ The first iteration is about **entities**. The others are about the **whole syst
 
 | ID | Requirement | Services | State |
 |---|---|---|---|
-| P2-FR1 | Consolidate a genre into another one with a single request. | Genres, Books, Readers | Designed |
-| P2-FR2 | Close a reader's membership and disable the account, if there are no active loans. | Readers, Lending, Users/Auth | Designed |
-| P2-FR3 | Report the loss of a book copy with an active loan. | Lending, Books, Readers | Implemented (`70d53ce`) |
+| P2-FR1 | As a librarian, consolidate a redundant genre into another existing genre with a single request, so that the **classification of the books and the interests of the readers remain consistent**. | Genres, Books, Readers | Designed |
+| P2-FR2 | As a librarian, close a reader's membership and disable the user account with a single request. It must verify that there are **no active loans**, and **preserve the loan history**. | Readers, Lending, Users/Auth | Designed |
+| P2-FR3 | As a librarian, report the loss of a book copy with an active loan, with a single request. It must close the loan **with a recorded loss**, mark the copy as **lost and unavailable for lending**, **block the reader** from new loans, and preserve the relation between reader, loan and book. | Lending, Books, Readers | Partial (`70d53ce`): the copy is marked as lost, but the book can still be lent |
 
 All Project 1 functionality is preserved, with the same URLs.
 
@@ -104,7 +110,7 @@ The numbers are used only in ADD1.
 | Stimulus source | The slow service. |
 | Environment | Normal operation. |
 | Artifact | BooksC and ReadersC. |
-| Response | Only the request that needs the slow service is delayed. |
+| Response | Only the request that needs the slow service is affected. It waits at most 2 seconds *(proposed)*, and is then refused with `503`. |
 | Response measure | The p95 of the other writes grows less than 10% *(proposed)*. |
 
 #### QAS10 – Comparison with the monolith
@@ -142,7 +148,7 @@ The numbers are used only in ADD1.
 | Environment | Minimum capacity in use. |
 | Artifact | Scaling controller and Q instances. |
 | Response | A Q instance is added, and removed when it is no longer needed. |
-| Response measure | Ready within 90 seconds. Back to the minimum within 10 minutes. 0 requests lost by the reduction *(proposed)*. |
+| Response measure | Ready within 90 seconds. Back to the minimum within 10 minutes. 0 requests lost by the reduction *(proposed)*. The CPU and memory of the extra instance, and of the infrastructure, are recorded. |
 
 ### Availability
 
@@ -260,7 +266,7 @@ C and Q of a service are the **same image**, with a different setting. Each C ha
 | NFR-1, NFR-7 | QAS5 | DEC-02, AVAI-01, AVAI-03 | Local copies and outbox exist. The rest is missing. |
 | NFR-8 | QAS7 | AVAI-02, CFG-03 | Missing |
 | P2-FR1, P2-FR2 | QAS6 | AVAI-04 | Missing |
-| P2-FR3 | QAS6 | AVAI-04 | Implemented |
+| P2-FR3 | QAS6 | AVAI-04, AVAI-05 | Partial. The copy does not become unavailable. |
 | NFR-6 | QAS8 | CFG-01, CFG-02 | Partial |
 
 ## Evaluation plan
@@ -271,18 +277,20 @@ C1 asks for a baseline, a changed version and representative evidence. Same mach
 |---|---|---|
 | E1 — Load | The k6 test of the group, with 150, 160, 170 and 188 requests per second after a warm-up, in the monolith and in the microservices. The operations are compared one by one. | QAS1, QAS3, QAS10 |
 | E2 — Slow service | Delay Genres and Users/Auth by 5 seconds | QAS2 |
-| E3 — Rise and fall | Normal demand, peak, normal demand | QAS4 |
+| E3 — Rise and fall | Normal demand, peak, normal demand. Measure also the fixed cost of the infrastructure, without demand. | QAS4 |
 | E4 — Failures | Stop a Q, a C, a whole service, and RabbitMQ | QAS5 |
 | E5 — Processes | Fail a step of each process, repeat a message, restart the orchestrator | QAS6 |
 | E6 — Update | Deploy a good version and an unhealthy one | QAS7 |
 | E7 — Contract | Remove a field that a consumer uses | QAS9 |
+
+For each experiment, the analysis must say what was observed, the architectural cause, the limits of the test, and if a decision changes. A result below the goal is accepted by C1 if it is measured and explained.
 
 ## Implementation order
 
 1. Repeat the baseline 3 times (E1).
 2. The role setting and the gateway routing. The services share the code, so this gives C and Q to all six.
 3. The event queue of each Q, and the H2 server of each C.
-4. P2-FR1 and P2-FR2.
+4. P2-FR1, P2-FR2, and the missing part of P2-FR3 (AVAI-05).
 5. PERF-02 to PERF-04: Top 5, lists, remote waits and gateway connections.
 6. Docker Swarm, updates and the controller.
 7. Contract tests, and the experiments.
@@ -305,6 +313,8 @@ To decide with the group:
 
 | Question | Assumption |
 |---|---|
+| Is Polyglot Persistence mandatory? If it is, is MongoDB in the Q of one service enough? | H2 is implemented first in all services. If it is mandatory, AuthorsQ changes to MongoDB. |
+| How many copies does a book have? | One number for each book, given by the librarian (AVAI-05) |
 | Are 150 requests per second and the request mix accepted? | Yes |
 | Do one C and one Q count as the two instances of NFR-7, or does each role need two? | They count. The number is a setting, so it can change without code. |
 | How old can a read be? | 5 seconds |

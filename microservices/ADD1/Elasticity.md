@@ -2,7 +2,7 @@
 
 **In short:** scalability is being *able* to have more instances. Elasticity is changing their number *when demand changes*. Only Q instances change, and BooksQ is the first one.
 
-Requirements and scenarios: [ADD1.md](ADD1.md). Detailed rationale: [technical memo](Technical%20Memos/Elasticity/CapacityByDemand.md).
+Requirements and scenarios: [ADD1.md](ADD1.md).
 
 ## Step 1 — Review inputs
 
@@ -53,6 +53,10 @@ NFR-3 asks for hardware according to the demand at runtime. L4 does it with the 
 | Add one | Above 70% of the capacity of a Q for 30 seconds |
 | Remove one | Below 30% for 5 minutes |
 
+### Technical memo
+
+[Capacity by demand](Technical%20Memos/Elasticity/CapacityByDemand.md): which signals the controller uses, and what happens if it stops.
+
 ## Step 6 — Views
 
 ![Capacity follows demand](Images/Elas-RiseAndFall.png)
@@ -65,6 +69,15 @@ NFR-3 asks for hardware according to the demand at runtime. L4 does it with the 
 
 - **Trade-off:** less hardware, but the start of a peak is served by the minimum capacity.
 - **Limit:** on one machine, the new instance shares the same CPUs. It helps only if there is CPU available.
+- **Infrastructure overhead:** elasticity also has a fixed cost, paid when there is no peak.
+
+| Cost | When |
+|---|---|
+| Gateway, RabbitMQ, controller and one H2 server for each service | Always |
+| One more Java process, and the snapshot that BooksC must create for it | Only in a peak |
+
+If the fixed cost is higher than what the second instance saves, the monolith uses less hardware in normal demand. E3 must measure both.
+
 - **Verification:** E3. No results yet.
 
 ## Step 8 — Next

@@ -1,6 +1,6 @@
 # Technical Memo — CFG: Settings by service
 
-Related iteration: [Configurability](../../Configurability.md). Driver: QAS8. Requirement: NFR-6.
+Related iteration: [Configurability](../../Configurability.md). Driver: QAS8. Requirement: NFR-6. Faculty basis: ARQSOFT Project 2, section 1.2 (preserve the existing configurability).
 
 ## Issue
 
@@ -16,7 +16,11 @@ Settings are environment variables with default values, checked at startup. Each
 
 ## Adopt the following tactics
 
-- **Defer Binding**, **Restrict Dependencies** and **Configuration-Driven Behavior**, as in Project 1.
+The same as in Project 1:
+
+- **Defer Binding:** values are read at startup, not in the build.
+- **Restrict Dependencies:** only the owner reads its settings.
+- **Configuration-Driven Behavior:** the same image runs as C or as Q.
 
 ## Factors
 
@@ -56,6 +60,8 @@ The mechanism of Project 1 does not change, and a service can change alone. Each
 `minimumReaderAge` has no effect today: `BirthDate` is created with `new`, so Spring does not give it the value and the minimum age is 0. It comes from the monolith. Correcting it would refuse registrations that are accepted today.
 
 ## Verification
+
+*Planned, not run yet.*
 
 - Change each setting and restart only its owner. Invalid values must stop the startup.
 - Repeat the Project 1 configuration tests.

@@ -1,6 +1,6 @@
 # Technical Memo — DEC: Service boundaries, Command and Query
 
-Related iteration: [Decomposition](../../Decomposition.md). Drivers: QAS9, NFR-4, NFR-5, NFR-8.
+Related iteration: [Decomposition](../../Decomposition.md). Drivers: QAS9, NFR-4, NFR-5, NFR-8. Faculty basis: ARQSOFT Project 2, sections 1.1 and 1.3.1; C2 ASR-API-LED and ASR-COMPAT; ODSOFT Project 2, section 1.4.1.
 
 ## Issue
 
@@ -33,14 +33,7 @@ Each entity that can exist alone gets a service, divided into Command and Query.
 - **DEC-01:** Books, Authors, Genres, Readers, Lending and Users/Auth. `Fine`, `Photo` and `AuthorCorrespondence` stay with their owner.
 - **DEC-02:** C and Q are the same image, with the setting `LMS_ROLE`. Q refuses changes, publishes nothing and has no scheduled work.
 - **DEC-03:** C saves the change and its event together (outbox). The receiver saves the event before it confirms it (inbox). Repeated and old events are ignored. Today each service receives only the events of the **others**. Q must also receive the events of its own service.
-- **DEC-04:** the gateway chooses by method. If Q does not answer, or does not find an item that is too recent, it asks C. The APIs have three layers.
-
-| Layer | Element | Rule |
-|---|---|---|
-| Experience | Gateway | Only sends requests. No business rules. |
-| Process | The orchestrators of P2-FR1, P2-FR2 and P2-FR3, inside C | Coordinate. Never write in the database of another service. |
-| System | The six services | Own the data and the rules. |
-
+- **DEC-04:** the gateway chooses by method. If Q does not answer, or does not find an item that is too recent, it asks C. The APIs have three layers, compared with other options in [API-led connectivity](../../Decomposition.md#api-led-connectivity).
 - **DEC-05:** adding optional data is allowed. Removing or renaming needs a new version (`v2`), and both are published until nobody uses the old one. Pact is the proposed tool.
 
 ## Motivation and trade-offs
@@ -60,6 +53,8 @@ Each service changes, fails and scales alone. Reads continue when changes stop. 
 The event of a book, author or reader does not have the name of the photo file. Q needs it, as a new optional field.
 
 ## Verification
+
+*Planned, not run yet.*
 
 - `GET` must reach Q and the other methods must reach C. Q must refuse a change.
 - Remove a field that a consumer uses: the build must fail (E7).

@@ -2,7 +2,7 @@
 
 **In short:** an entity gets a microservice when it can exist alone and has its own rules. This gives six services. Each one is divided into Command (C), which changes data, and Query (Q), which answers `GET`.
 
-Requirements and scenarios: [ADD1.md](ADD1.md). Detailed rationale: [technical memo](Technical%20Memos/Decomposition/ServiceBoundaries.md).
+Requirements and scenarios: [ADD1.md](ADD1.md).
 
 ## Step 1 — Review inputs
 
@@ -89,6 +89,27 @@ The rule is the method, so it is easy to explain. Three cases need attention:
 - **Login** is a `POST` and goes to UsersC. Passwords stay only there.
 - **Two `GET` go to C**, because Q does not have the data: the lookup of an ISBN in external sources, and the state of a process.
 
+### API-led connectivity
+
+C2 asks to implement this constraint and to evaluate its trade-offs. Each API belongs to one layer:
+
+| Layer | In the LMS | Example | Rule |
+|---|---|---|---|
+| Experience | Gateway | `GET /api/books` | Gives the clients the same URLs. It has no business rules. |
+| Process | Orchestrators inside GenresC, ReadersC and LendingC | `POST /api/genres/{name}/consolidation` | Coordinates several services. It never writes in the data of another one. |
+| System | APIs, commands and events of the six services | `PUT /api/books/{isbn}` | Owns the data and its rules. It can be used by any process. |
+
+| Alternative | Benefits | Costs / limitations |
+|---|---|---|
+| W1 — Clients call each service directly | Fewer elements | Each internal change affects the clients (NFR-4) |
+| W2 — Process layer in the gateway | One place for everything | The gateway would have business rules and state |
+| W3 — Process layer in separate services | The clearest separation | More processes in the same 2 CPUs (NFR-3) |
+| **W4 — Process layer inside the service that starts the process (selected)** | Clear layers, without more processes | That service has two responsibilities. They stay in separate packages. |
+
+- **Gain:** a new process uses the APIs that exist, and the clients do not know how many services there are.
+- **Cost:** every request has one more step, the gateway (PERF-04), and the gateway is a single point of failure.
+- **Limit:** there is only one kind of client, so the experience layer does not adapt the answers. It would be the place to do it for a mobile application, for example.
+
 ### The six microservices
 
 | Service | Owns | C also does | Q answers with copies of |
@@ -103,6 +124,10 @@ The rule is the method, so it is easy to explain. Three cases need attention:
 ![Entities and their owners](Images/Deco-DataOwnership.png)
 
 An arrow that crosses a border means that the service keeps a copy.
+
+### Technical memo
+
+[Service boundaries, Command and Query](Technical%20Memos/Decomposition/ServiceBoundaries.md): how the services exchange events without losing them, and when a service waits for another one.
 
 ## Step 6 — Views
 

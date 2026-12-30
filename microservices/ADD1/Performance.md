@@ -2,13 +2,15 @@
 
 **In short:** half of the time of the monolith goes to three operations: login, Top 5 books and Top 5 authors. The Top 5 is no longer calculated in every request, login is isolated from the reads, and no service waits for another one while it blocks its own changes. No operation can be slower than in the monolith.
 
-Requirements and scenarios: [ADD1.md](ADD1.md). Detailed rationale: [technical memo](Technical%20Memos/Performance/ReadsAndRemoteWaits.md).
+Requirements and scenarios: [ADD1.md](ADD1.md).
 
 ## Step 1 — Review inputs
 
 Drivers: QAS1 (high demand), QAS2 (slow service) and QAS10 (comparison with the monolith). Requirements: NFR-2, from 150 to 188 requests per second, and NFR-9, no operation below the monolith.
 
-| Limit | Service | Evidence |
+**Bottlenecks** of the monolith and of the current microservices:
+
+| Bottleneck | Service | Evidence |
 |---|---|---|
 | Login uses 25% of the response time with 4% of the requests. | Users/Auth | [k6 measurement](ADD1.md#baseline--what-was-measured) |
 | Top 5 books and Top 5 authors use 24% with 3% of the requests. | Books, Authors | The same |
@@ -65,6 +67,10 @@ Pattern: CQRS.
 | Readers | Top 5. Account and genres requested before the lock. |
 | Lending | Nothing more than C and Q |
 | Users/Auth | Login isolated in C |
+
+### Technical memo
+
+[Expensive operations and remote waits](Technical%20Memos/Performance/ReadsAndRemoteWaits.md): the steps to register a book or a reader without blocking the others, and what is not decided yet about NFR-9.
 
 ## Step 6 — Views
 

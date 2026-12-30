@@ -1,6 +1,6 @@
 # Technical Memo — AVAI: Processes that change several services
 
-Related iteration: [Availability](../../Availability.md). Driver: QAS6. Requirements: P2-FR1, P2-FR2 and P2-FR3.
+Related iteration: [Availability](../../Availability.md). Driver: QAS6. Requirements: P2-FR1, P2-FR2 and P2-FR3. Faculty basis: ARQSOFT Project 2, section 1.3.2.
 
 ## Issue
 
@@ -44,6 +44,13 @@ Each process is a saga. The C of the service that receives the request is the or
 
 **Important detail of P2-FR2:** Lending counts the active loans and blocks the reader in the same step. If it were two steps, a loan could be created between them. The block already exists, from P2-FR3.
 
+**AVAI-05** — a lost copy cannot be lent. Today BooksC saves the lost copy, but the LMS does not know how many copies a book has, so it still accepts a new loan of the same ISBN.
+
+1. Books has a new number: the total copies of each book. The librarian gives it, and it goes to Lending in the event of the book, as an optional field.
+2. The available copies are the total minus the lost ones. BooksC already saves each lost copy, and removes the mark if the process is undone.
+3. LendingC also saves each loss that it reports. It refuses a new loan when the active loans are equal to the total minus the losses.
+4. This check is inside the write lock of LendingC, with its own data. The copy is unavailable immediately, without waiting for an event.
+
 ## Motivation and trade-offs
 
 One place knows the state and the rule, and no new service is needed. The cost is that users can see intermediate states, and each process needs its own failure tests.
@@ -58,8 +65,11 @@ One place knows the state and the rule, and no new service is needed. The cost i
 ## Pending issues
 
 - **P2-FR2:** a token is valid for 10 hours, so a disabled user can use it until it expires. New loans are refused immediately.
-- **P2-FR3:** Lending already saves the state and undoes the process, but uses events and not commands. Also, the LMS has no number of copies for each book, so a new loan of the same ISBN is not refused.
+- **P2-FR3:** Lending already saves the state and undoes the process, but uses events and not commands. AVAI-05 is missing.
+- **Books that already exist** have no number of copies. The PO must say which value they receive, because one copy would refuse loans that are accepted today.
 
 ## Verification
+
+*Planned, not run yet.*
 
 E5, for each process: success, refusal, no answer, repeated command, restart of the orchestrator, and two requests at the same time.

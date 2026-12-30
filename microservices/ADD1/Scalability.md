@@ -2,7 +2,7 @@
 
 **In short:** C has the original data and each Q has its own copy. To read more, we add a Q. Work that cannot be repeated is done by one instance at a time.
 
-Requirements and scenarios: [ADD1.md](ADD1.md). Detailed rationale: [technical memo](Technical%20Memos/Scalability/InstancesAndData.md).
+Requirements and scenarios: [ADD1.md](ADD1.md).
 
 ## Step 1 — Review inputs
 
@@ -59,6 +59,10 @@ Most requests are reads, so it is enough that reads scale. It also works with H2
 |---|---|---|
 | Q of each service | 1 | Yes, by adding copies |
 | C of each service | 1 | A second one is possible, but changes still happen one at a time. It helps login, which only reads. |
+
+### Technical memo
+
+[Instances and data](Technical%20Memos/Scalability/InstancesAndData.md): how a new Q gets its data, and why H2 is enough.
 
 ## Step 6 — Views
 
