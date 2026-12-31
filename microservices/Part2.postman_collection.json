@@ -366,6 +366,65 @@
           ]
         }
       }
+    },
+    {
+      "name": "14 Criar género repetido (Genres)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/genres",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"genre\": \"Sci-Fi\"\n}"
+        }
+      }
+    },
+    {
+      "name": "15 Criar género que fica (Genres)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/genres",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"genre\": \"Ficção Científica\"\n}"
+        }
+      }
+    },
+    {
+      "name": "16 Juntar Sci-Fi a Ficção Científica (Genres → Books e Readers)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/genres/Sci-Fi/consolidation",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"target\": \"Ficção Científica\"\n}"
+        }
+      }
+    },
+    {
+      "name": "17 Ver o estado da junção (Genres)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/genres/Sci-Fi/consolidation"
+      }
     }
   ]
 }

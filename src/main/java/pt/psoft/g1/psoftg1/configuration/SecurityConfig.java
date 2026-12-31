@@ -160,6 +160,9 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.PUT, "/api/genres/*").hasRole(Role.LIBRARIAN)
                 .requestMatchers(HttpMethod.DELETE, "/api/genres/*").hasRole(Role.LIBRARIAN)
                 .requestMatchers(HttpMethod.GET,"/api/genres/top5").hasRole(Role.LIBRARIAN)
+                // Joining two genres (P2-FR1): the librarian asks for it and follows its state.
+                .requestMatchers(HttpMethod.POST,"/api/genres/{name}/consolidation").hasRole(Role.LIBRARIAN)
+                .requestMatchers(HttpMethod.GET,"/api/genres/{name}/consolidation").hasRole(Role.LIBRARIAN)
                 .requestMatchers(HttpMethod.GET,"/api/genres/avgLendings").hasRole(Role.LIBRARIAN)
                 .requestMatchers(HttpMethod.POST,"/api/genres/avgLendingsPerGenre").hasRole(Role.LIBRARIAN)
                 .requestMatchers(HttpMethod.GET,"/api/genres/lendingsPerMonthLastTwelveMonths").hasRole(Role.LIBRARIAN)

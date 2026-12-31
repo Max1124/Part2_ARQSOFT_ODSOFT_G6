@@ -1,4 +1,4 @@
-param([switch]$OnlyNotifications)
+param([switch]$OnlyNotifications, [switch]$OnlyConsolidation)
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
 $services = @('books', 'authors', 'genres', 'readers', 'lending', 'users')
@@ -25,11 +25,29 @@ function Test-Notifications {
         Invoke-Compose -Arguments @('up', '-d', '--no-build', '--wait', '--wait-timeout', '240', 'lending-c')
     }
 }
+# P2-FR1: joins two genres, and then repeats it with ReadersC stopped and GenresC restarted in the middle.
+function Test-Consolidation {
+    Invoke-Scenario 'consolidation'
+    Invoke-Scenario 'consolidation-prepare'
+    try {
+        Invoke-Compose -Arguments @('stop', 'readers-c')
+        Invoke-Scenario 'consolidation-stopped'
+        Invoke-Compose -Arguments @('restart', 'genres-c')
+    } finally {
+        Invoke-Compose -Arguments @('up', '-d', '--no-build', '--wait', '--wait-timeout', '240', 'genres-c', 'readers-c')
+    }
+    Invoke-Scenario 'consolidation-undone'
+}
 Invoke-Compose -Arguments @('build')
 Invoke-Compose -Arguments @('up', '-d', '--no-build', '--remove-orphans', '--wait', '--wait-timeout', '600')
 if ($OnlyNotifications) {
     Test-Notifications
     Write-Host 'NOTIFICATION CHECKS PASSED'
+    return
+}
+if ($OnlyConsolidation) {
+    Test-Consolidation
+    Write-Host 'CONSOLIDATION CHECKS PASSED'
     return
 }
 # Verify that each process has a different persistent data volume, also C and Q of the same service.
@@ -66,10 +84,11 @@ Invoke-Compose -Arguments @('up', '-d', '--no-build', '--wait', '--wait-timeout'
 Invoke-Scenario 'query-rebuilt'
 Test-Stopped 'rabbitmq' 'broker-offline' 'broker-recovered'
 Invoke-Scenario 'lost-copy'
+Test-Consolidation
 Invoke-Scenario 'replay'
 Invoke-Scenario 'contracts'
 Invoke-Scenario 'race'
 Invoke-Compose -Arguments (@('up', '-d', '--no-build', '--force-recreate', '--wait', '--wait-timeout', '600') + $instances)
 Invoke-Scenario 'persistence'
 Test-Notifications
-Write-Host 'ALL DOMAIN CHECKS PASSED, including Command and Query, ownership, ISBN, account creation, loan, renewal, return, lost copy, recovery, replay, persistence and notifications.'
+Write-Host 'ALL DOMAIN CHECKS PASSED, including Command and Query, ownership, ISBN, account creation, loan, renewal, return, lost copy, genre consolidation, recovery, replay, persistence and notifications.'

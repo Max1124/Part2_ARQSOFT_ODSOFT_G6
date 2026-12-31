@@ -29,7 +29,7 @@ Each process is a saga. The C of the service that receives the request is the or
 
 **AVAI-04** — rules for the three processes:
 
-1. The state and the commands are saved in one transaction, so the process continues after a restart.
+1. The state is saved before the command is sent. The command is repeated until there is a reply, so the process continues after a restart or a lost message.
 2. A repeated command has no second effect.
 3. The step that can refuse comes first.
 4. If a step fails or the time limit passes, the others are undone.
@@ -38,9 +38,11 @@ Each process is a saga. The C of the service that receives the request is the or
 |---|---|---|---|
 | Orchestrator | GenresC | ReadersC | LendingC |
 | Start | Close A to new uses | Reader is `CLOSING` | Close the loan, block new loans |
-| Commands | `ReclassifyBooks`, `ReplaceInterests` | `BlockReader`, then `DisableAccount` | Today, one event for Books and Readers |
-| End | Delete A | Reader is `CLOSED` | Loan closed as lost |
+| Commands | `ChangeBooksGenre`, `ChangeReadersInterest` | `BlockReader`, then `DisableAccount` | Today, one event for Books and Readers |
+| End | Delete A, when the copies in Genres show that nothing uses it | Reader is `CLOSED` | Loan closed as lost |
 | Undo | Return only what was moved and nobody changed later | Unblock, enable the account | Open the loan again |
+
+**P2-FR1 is implemented.** The rules above are in the package `processes`, which any process can use. `genreconsolidation` has only the rules of the genres. During the process, A cannot be chosen, renamed or deleted, and B cannot be renamed or deleted.
 
 **Important detail of P2-FR2:** Lending counts the active loans and blocks the reader in the same step. If it were two steps, a loan could be created between them. The block already exists, from P2-FR3.
 
@@ -70,6 +72,6 @@ One place knows the state and the rule, and no new service is needed. The cost i
 
 ## Verification
 
-*Planned, not run yet.*
+*P2-FR1 was tested with the 12 real processes and RabbitMQ (`verify.ps1`): success, refusals, ReadersC stopped, GenresC restarted in the middle, and a repeated request. In 12 runs with books registered at the same moment, no book was lost. A genre with 400 books took 9 seconds. The other processes are planned.*
 
 E5, for each process: success, refusal, no answer, repeated command, restart of the orchestrator, and two requests at the same time.

@@ -43,7 +43,7 @@ The teacher's `lms-books` example was used as a reference for publishers, receiv
 
 | ID | Requirement | Services | State |
 |---|---|---|---|
-| P2-FR1 | As a librarian, consolidate a redundant genre into another existing genre with a single request, so that the **classification of the books and the interests of the readers remain consistent**. | Genres, Books, Readers | Designed |
+| P2-FR1 | As a librarian, consolidate a redundant genre into another existing genre with a single request, so that the **classification of the books and the interests of the readers remain consistent**. | Genres, Books, Readers | Implemented |
 | P2-FR2 | As a librarian, close a reader's membership and disable the user account with a single request. It must verify that there are **no active loans**, and **preserve the loan history**. | Readers, Lending, Users/Auth | Designed |
 | P2-FR3 | As a librarian, report the loss of a book copy with an active loan, with a single request. It must close the loan **with a recorded loss**, mark the copy as **lost and unavailable for lending**, **block the reader** from new loans, and preserve the relation between reader, loan and book. | Lending, Books, Readers | Partial (`70d53ce`): the copy is marked as lost, but the book can still be lent |
 
@@ -287,7 +287,8 @@ C and Q of a service are the **same image**, with a different setting. Each C ha
 | NFR-3 | QAS4 | ELAS-01, ELAS-02 | Missing |
 | NFR-1, NFR-7 | QAS5 | DEC-02, AVAI-01, AVAI-03 | Local copies and outbox exist. The rest is missing. |
 | NFR-8 | QAS7 | AVAI-02, CFG-03 | Missing |
-| P2-FR1, P2-FR2 | QAS6 | AVAI-04 | Missing |
+| P2-FR1 | QAS6 | AVAI-04 | Exists |
+| P2-FR2 | QAS6 | AVAI-04 | Missing |
 | P2-FR3 | QAS6 | AVAI-04, AVAI-05 | Partial. The copy does not become unavailable. |
 | NFR-6 | QAS8 | CFG-01, CFG-02 | Partial |
 
@@ -312,7 +313,7 @@ For each experiment, the analysis must say what was observed, the architectural 
 1. Repeat the baseline 3 times (E1). **Done.**
 2. The role setting and the gateway routing. The services share the code, so this gives C and Q to all six. **Done.**
 3. The event queue of each Q (**done**), and the H2 server of each C.
-4. P2-FR1, P2-FR2, and the missing part of P2-FR3 (AVAI-05).
+4. P2-FR1 (**done**), P2-FR2, and the missing part of P2-FR3 (AVAI-05).
 5. PERF-02 to PERF-04: Top 5, lists, remote waits and gateway connections.
 6. Docker Swarm, updates and the controller.
 7. Contract tests, and the experiments.

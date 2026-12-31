@@ -58,6 +58,13 @@ public class Book extends EntityWithPhoto {
 
     private void setGenre(Genre genre) {this.genre = genre; }
 
+    /** Moves the book to another genre when two genres are joined (P2-FR1). */
+    public void reclassify(Genre genre) {
+        if (genre == null)
+            throw new IllegalArgumentException("Genre cannot be null");
+        setGenre(genre);
+    }
+
     private void setAuthors(List<Author> authors) {this.authors = authors; }
 
     public String getDescription(){ return this.description == null ? null : this.description.toString(); }

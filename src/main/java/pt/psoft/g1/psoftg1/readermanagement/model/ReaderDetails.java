@@ -207,4 +207,24 @@ public class ReaderDetails extends EntityWithPhoto {
     protected ReaderDetails() {
         // for ORM only
     }
+
+    /**
+     * Joining two genres (P2-FR1): the reader stops having {@code source} and has {@code target}, only once.
+     * @return true if the reader already had the target
+     */
+    public boolean replaceInterest(final Genre source, final Genre target) {
+        final boolean hadTarget = this.interestList.contains(target);
+        this.interestList.remove(source);
+        if (!hadTarget)
+            this.interestList.add(target);
+        return hadTarget;
+    }
+
+    /** Undoes {@link #replaceInterest}. */
+    public void restoreInterest(final Genre source, final Genre target, final boolean keepTarget) {
+        if (!keepTarget)
+            this.interestList.remove(target);
+        if (!this.interestList.contains(source))
+            this.interestList.add(source);
+    }
 }

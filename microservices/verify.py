@@ -107,6 +107,47 @@ def same_answers(service, paths, token=None):
               'C and Q give the same answer: ' + path)
 
 
+def new_book(genre, title):
+    _, _, authors = call('GET', '/api/authors?' + urlencode({'name': 'Robert C. Martin'}))
+    isbn = new_isbn()
+    status, _, _ = call('POST', '/api/bibliographic/' + isbn + '/registration',
+                        {'title': title, 'authorIds': [items(authors)[0]['authorNumber']], 'genre': genre})
+    return status, isbn
+
+
+def new_reader(prefix, interests):
+    email, password = prefix + '-' + uuid.uuid4().hex[:8] + '@example.com', 'ReaderLocal!123'
+    status, _, reader = form('POST', '/api/readers', {'username': email, 'password': password, 'fullName': 'Interested Reader',
+        'birthDate': '2000-01-01', 'phoneNumber': '912345678', 'gdpr': 'true', 'marketing': 'false', 'thirdParty': 'false',
+        'interestList': interests}, token='')
+    check(status == 201, 'Reader created with the interests ' + ', '.join(interests))
+    return email
+
+
+def consolidate(source, target, token=None):
+    return call('POST', '/api/genres/' + quote(source) + '/consolidation', {'target': target}, token=token)
+
+
+def consolidation_status(source):
+    status, headers, state = call('GET', '/api/genres/' + quote(source) + '/consolidation')
+    check(status == 200 and answered_by(headers) == 'genres-c', 'The state of the consolidation is read from GenresC: ' + state['status'])
+    return state
+
+
+def two_genres():
+    suffix = uuid.uuid4().hex[:6]
+    source, target = 'Sci-Fi ' + suffix, 'Ficção Científica ' + suffix
+    for genre in (source, target):
+        status, _, _ = call('POST', '/api/genres', {'genre': genre})
+        check(status == 201, 'Genre created: ' + genre)
+    eventually(drained, 'The genres reach Books and Readers')
+    return source, target
+
+
+def genre_of(isbn, host=''):
+    return call('GET', (host or '') + '/api/books/' + isbn)[2]['genre']
+
+
 def compare_all(state, reader_token):
     year = state['readerNumber'].split('/')[0]
     today = time.strftime('%Y-%m-%d')
@@ -233,6 +274,65 @@ if mode != 'full':
         status, _, _ = call('GET', '/api/books/' + isbn)
         check(status == (200 if book_status == 201 else 404), 'Rejected concurrent registration leaves no partial book')
         eventually(drained, 'Concurrent changes converge without orphaned projections')
+    elif mode == 'consolidation':
+        source, target = two_genres()
+        moved = [new_book(source, 'Moved book')[1] for _ in range(2)]
+        kept = new_book(target, 'Book that already had the target')[1]
+        only_source, both = new_reader('source', [source]), new_reader('both', [source, target])
+        eventually(drained, 'Books and readers reach Genres')
+        reader_token = login(only_source, 'ReaderLocal!123')
+        check(consolidate(source, target, reader_token)[0] == 403, 'A reader cannot consolidate genres')
+        check(consolidate('Unknown genre', target)[0] == 404, 'Unknown source: 404')
+        check(consolidate(source, 'Unknown genre')[0] == 404, 'Unknown target: 404')
+        check(consolidate(source, source)[0] == 400, 'A genre into itself: 400')
+        started = time.monotonic()
+        status, headers, result = consolidate(source, target)
+        print('INFO Consolidation answered in %.1f seconds' % (time.monotonic() - started), flush=True)
+        check(status == 200 and answered_by(headers) == 'genres-c' and result['status'] == 'COMPLETED', 'One request consolidates the genre')
+        check(result['booksReclassified'] == 2 and result['readersUpdated'] == 2, 'It changed 2 books and 2 readers')
+        check(consolidation_status(source)['status'] == 'COMPLETED', 'The state can be read after the source was deleted')
+        eventually(drained, 'The changes reach every service')
+        names = [genre['genre'] for genre in items(call('GET', '/api/genres')[2])]
+        check(source not in names and target in names, 'Only the target genre exists')
+        check(all(genre_of(isbn) == target for isbn in moved + [kept]), 'All the books have the target')
+        for email in (only_source, both):
+            _, _, reader = call('GET', '/api/readers', token=login(email, 'ReaderLocal!123'))
+            check(reader['interestList'] == [target], 'The reader has the target only once')
+        same_answers('genres', ['/api/genres'])
+        same_answers('books', ['/api/books/' + isbn for isbn in moved])
+        check(consolidate(source, target)[0] == 404, 'Repeating the request: the source does not exist any more')
+        status, _, _ = call('DELETE', '/api/genres/' + quote(target))
+        check(status == 409, 'The target is protected by its new books')
+    elif mode == 'consolidation-prepare':
+        source, target = two_genres()
+        isbn, email = new_book(source, 'Book that must return')[1], new_reader('returned', [source])
+        eventually(drained, 'Books and readers reach Genres')
+        state['consolidation'] = {'source': source, 'target': target, 'isbn': isbn, 'email': email}
+        STATE.write_text(json.dumps(state))
+    elif mode == 'consolidation-stopped':
+        source, target, isbn = (state['consolidation'][key] for key in ('source', 'target', 'isbn'))
+        status, _, result = consolidate(source, target)
+        check(status == 202 and result['status'] == 'RUNNING', 'With ReadersC stopped, the answer is 202 and the process continues')
+        check(genre_of(isbn, 'http://books-c:8080') == target, 'BooksC already moved the book')
+        check(new_book(source, 'Must fail')[0] == 409, 'The closed genre cannot be used in a new book')
+        check(consolidate(source, target)[0] == 409, 'A second consolidation is refused')
+        status, _, _ = call('PUT', '/api/genres/' + quote(source), {'genre': source + ' renamed'})
+        check(status == 409, 'The genre cannot be renamed during the process')
+        status, _, _ = call('DELETE', '/api/genres/' + quote(target))
+        check(status == 409, 'The target cannot be deleted during the process')
+        eventually(lambda: genre_of(isbn, 'http://books-c:8080') == source, 'After the time limit, BooksC returns the book to its genre')
+        check(consolidation_status(source)['status'] == 'UNDOING', 'The process waits for ReadersC to confirm')
+    elif mode == 'consolidation-undone':
+        source, target, isbn, email = (state['consolidation'][key] for key in ('source', 'target', 'isbn', 'email'))
+        eventually(lambda: consolidation_status(source)['status'] == 'UNDONE', 'After ReadersC returns and GenresC restarts, the process ends undone')
+        eventually(drained, 'The changes reach every service')
+        check(genre_of(isbn) == source, 'The book has its original genre')
+        _, _, reader = call('GET', '/api/readers', token=login(email, 'ReaderLocal!123'))
+        check(reader['interestList'] == [source], 'The reader has the original interest')
+        check(new_book(source, 'Allowed again')[0] == 201, 'The genre is open again')
+        eventually(drained, 'The new book reaches Genres')
+        status, _, result = consolidate(source, target)
+        check(status == 200 and result['booksReclassified'] == 2 and result['readersUpdated'] == 1, 'A new attempt completes')
     elif mode == 'lost-copy':
         suffix = uuid.uuid4().hex[:8]
         email, password = 'loss-' + suffix + '@example.com', 'ReaderLocal!123'

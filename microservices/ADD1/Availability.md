@@ -61,7 +61,7 @@ T3 follows the class guidance and needs no new service. U2 uses less hardware.
 | AVAI-01 | C and Q run in different processes and receive requests only when ready. If Q stops, the gateway sends the reads to C. | One failure does not stop the reads (QAS5). | Exists |
 | AVAI-02 | Docker Swarm replaces failed instances, starts the new version before it stops the old one, and returns to the previous version if the new one is unhealthy. | Updates without downtime (QAS7). | Missing |
 | AVAI-03 | Services use local copies and save their events. A request that needs a stopped service receives `503` quickly. | A failure stays in one service (QAS5). | Partial: the wait is still 10 seconds |
-| AVAI-04 | Each process is a saga. The service that receives the request orchestrates it and saves its state. | No partial changes (QAS6). | Only P2-FR3 |
+| AVAI-04 | Each process is a saga. The service that receives the request orchestrates it and saves its state. | No partial changes (QAS6). | P2-FR1 and P2-FR3. Missing in P2-FR2. |
 | AVAI-05 | Books has the number of copies of each book. LendingC refuses a loan when all the available copies are lent. | A lost copy becomes unavailable for lending (P2-FR3). | Missing |
 
 ### Failure propagation — what happens when something stops
@@ -82,7 +82,7 @@ T3 follows the class guidance and needs no new service. U2 uses less hardware.
 | | P2-FR1 — Consolidate a genre | P2-FR2 — Close a membership | P2-FR3 — Report a lost copy |
 |---|---|---|---|
 | Orchestrator | GenresC | ReadersC | LendingC |
-| Steps | Books and Readers change A to B | Lending checks and blocks, then Users/Auth disables | Books marks the copy, Readers blocks the reader |
+| Steps | Books changes A to B, then Readers | Lending checks and blocks, then Users/Auth disables | Books marks the copy, Readers blocks the reader |
 | If it fails | Books and interests return to A | Unblock and enable | Open the loan again |
 
 The answer is `200` when it is completed, `202` when it is still running, and `409` when it was refused or undone.

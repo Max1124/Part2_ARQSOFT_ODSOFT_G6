@@ -143,6 +143,32 @@ Em modo normal, Authors e Genres começam sem os registos de exemplo. Os volumes
 
 `BIBLIOGRAPHIC_SOURCES` escolhe e ordena as fontes de Books. `BIBLIOGRAPHIC_TIMEOUT_MS` configura o timeout por fonte. Depois de alterar variáveis, executa `docker compose up -d books-c` para recriar o contentor. As APIs públicas podem falhar ou devolver metadados incorretos, como já aconteceu no projeto original. O bibliotecário pode enviar os overrides no JSON do registo.
 
+## Juntar dois géneros (P2-FR1)
+
+Um só pedido do bibliotecário. O género do endereço desaparece e o `target` fica.
+
+```
+POST /api/genres/Sci-Fi/consolidation
+{ "target": "Ficção Científica" }
+```
+
+| Resposta | Quando |
+|---|---|
+| `200` | Acabou. Diz quantos livros e leitores mudaram |
+| `202` | Demora mais de 10 segundos. Continua sozinho, e o `GET` no mesmo endereço diz o estado |
+| `400` | Falta o `target`, ou é o mesmo género |
+| `404` | Um dos géneros não existe |
+| `409` | Um dos géneros já está a ser junto, ou o processo falhou e foi desfeito |
+
+`GenresC` coordena: fecha o género, manda `ChangeBooksGenre` a `BooksC`, depois `ChangeReadersInterest` a `ReadersC`, e no fim apaga o género. Se um deles recusar ou não responder em 30 segundos (`LMS_SAGA_TIMEOUT_SECONDS`), manda desfazer. O estado está na base de dados, por isso sobrevive a um reinício.
+
+- `processes` é a base comum a qualquer processo com vários serviços: estado, comandos, respostas, repetição, limite de tempo e desfazer. Um processo novo implementa `ProcessDefinition` no serviço que coordena e `ProcessStep` em cada serviço que participa.
+- `genreconsolidation` tem só o que é próprio de juntar géneros.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File microservices/verify.ps1 -OnlyConsolidation
+```
+
 ## Notificações
 
 Lending verifica os empréstimos uma vez por dia, às 09:00 UTC, como no Projeto 1. Um leitor só recebe avisos depois de escolher os canais em `PUT /api/readers/notification-channels`, com `{"channels":["email"]}`.
