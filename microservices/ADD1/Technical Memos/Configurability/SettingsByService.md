@@ -35,6 +35,7 @@ The same as in Project 1:
 | Setting | Service | Default *(proposed)* |
 |---|---|---|
 | `LMS_ROLE` (`command` or `query`) | All | No default |
+| `LMS_INSTANCE` | Q | 1. Each Q of the same service needs a different one. |
 | `LMS_DATABASE_URL` | All | No default |
 | `LMS_REPLY_TIMEOUT_MS` | BooksC, ReadersC | 2000 |
 | `LMS_REPORT_CACHE_SECONDS` | Q of Books, Authors, Genres and Readers | 60 |

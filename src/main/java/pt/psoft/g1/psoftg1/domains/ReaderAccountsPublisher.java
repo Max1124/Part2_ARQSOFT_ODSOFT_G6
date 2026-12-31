@@ -15,7 +15,7 @@ import pt.psoft.g1.psoftg1.readermanagement.services.*;
 import pt.psoft.g1.psoftg1.usermanagement.model.Reader;
 import pt.psoft.g1.psoftg1.usermanagement.model.User;
 
-@Service @Profile("readers & domains")
+@Service @Profile("readers & domains") @CommandSide
 public class ReaderAccountsPublisher implements ReaderAccountGateway {
     private final RabbitTemplate rabbit;
     private final ObjectMapper json;

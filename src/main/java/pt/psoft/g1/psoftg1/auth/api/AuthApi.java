@@ -57,6 +57,7 @@ import lombok.RequiredArgsConstructor;
  */
 @Tag(name = "Authentication")
 @org.springframework.context.annotation.Profile("!domains | users")
+@pt.psoft.g1.psoftg1.domains.CommandSide
 @RestController
 @RequiredArgsConstructor
 @RequestMapping(path = "api/public")

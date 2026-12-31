@@ -1,6 +1,8 @@
 param([switch]$OnlyNotifications)
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
+$services = @('books', 'authors', 'genres', 'readers', 'lending', 'users')
+$instances = @($services | ForEach-Object { "$_-c"; "$_-q" })
 $composeArgs = @('compose', '-f', 'compose.yaml', '-f', 'compose.demo.yaml')
 function Invoke-Compose {
     param([string[]]$Arguments)
@@ -16,23 +18,23 @@ function Test-Notifications {
     $env:NOTIFICATION_CHECK_CRON = '*/10 * * * * *'
     $env:LENDING_STANDARD_LENDING_PERIOD_DAYS = '3'
     try {
-        Invoke-Compose -Arguments @('up', '-d', '--no-build', '--wait', '--wait-timeout', '240', 'lending', 'mailpit')
+        Invoke-Compose -Arguments @('up', '-d', '--no-build', '--wait', '--wait-timeout', '240', 'lending-c', 'mailpit')
         Invoke-Scenario 'notifications'
     } finally {
         Remove-Item Env:NOTIFICATION_CHECK_CRON, Env:LENDING_STANDARD_LENDING_PERIOD_DAYS
-        Invoke-Compose -Arguments @('up', '-d', '--no-build', '--wait', '--wait-timeout', '240', 'lending')
+        Invoke-Compose -Arguments @('up', '-d', '--no-build', '--wait', '--wait-timeout', '240', 'lending-c')
     }
 }
 Invoke-Compose -Arguments @('build')
-Invoke-Compose -Arguments @('up', '-d', '--no-build', '--remove-orphans', '--wait', '--wait-timeout', '420')
+Invoke-Compose -Arguments @('up', '-d', '--no-build', '--remove-orphans', '--wait', '--wait-timeout', '600')
 if ($OnlyNotifications) {
     Test-Notifications
     Write-Host 'NOTIFICATION CHECKS PASSED'
     return
 }
-# Verify that each domain mounts a different persistent data volume.
+# Verify that each process has a different persistent data volume, also C and Q of the same service.
 $volumes = @()
-foreach ($service in @('books', 'authors', 'genres', 'readers', 'lending', 'users')) {
+foreach ($service in $instances) {
     $containerId = (& docker @composeArgs ps -q $service).Trim()
     if ($LASTEXITCODE -ne 0 -or !$containerId) { throw "Missing container for $service" }
     $details = (& docker inspect $containerId | ConvertFrom-Json)[0]
@@ -40,27 +42,34 @@ foreach ($service in @('books', 'authors', 'genres', 'readers', 'lending', 'user
     if ($dataMount.Count -ne 1 -or $dataMount[0].Type -ne 'volume') { throw "Expected a database volume for $service" }
     $volumes += $dataMount[0].Name
 }
-if (@($volumes | Select-Object -Unique).Count -ne 6) { throw 'Domain databases must use six distinct volumes' }
-Write-Host 'PASS Six independent database volumes'
+if (@($volumes | Select-Object -Unique).Count -ne 12) { throw 'The six C and the six Q must use twelve distinct volumes' }
+Write-Host 'PASS Twelve independent database volumes'
+# Stops one container, checks what continues to work, and starts it again.
+function Test-Stopped {
+    param([string]$Container, [string]$Offline, [string]$Recovered)
+    try {
+        Invoke-Compose -Arguments @('stop', $Container)
+        Invoke-Scenario $Offline
+    } finally {
+        Invoke-Compose -Arguments @('up', '-d', '--no-build', '--wait', '--wait-timeout', '240', $Container)
+    }
+    Invoke-Scenario $Recovered
+}
 Invoke-Scenario 'full'
-try {
-    Invoke-Compose -Arguments @('stop', 'books')
-    Invoke-Scenario 'consumer-offline'
-} finally {
-    Invoke-Compose -Arguments @('up', '-d', '--no-build', '--wait', '--wait-timeout', '240', 'books')
-}
-Invoke-Scenario 'consumer-recovered'
-try {
-    Invoke-Compose -Arguments @('stop', 'rabbitmq')
-    Invoke-Scenario 'broker-offline'
-} finally {
-    Invoke-Compose -Arguments @('up', '-d', '--no-build', '--wait', '--wait-timeout', '240', 'rabbitmq')
-}
-Invoke-Scenario 'broker-recovered'
+Test-Stopped 'books-q' 'query-offline' 'query-recovered'
+Test-Stopped 'books-c' 'command-offline' 'command-recovered'
+# A Q without data, as when a new instance is added: only its copy is deleted, and it receives everything again from the C.
+Invoke-Compose -Arguments @('rm', '--stop', '--force', 'books-q')
+& docker volume rm part2-lms_books-query-demo-data
+if ($LASTEXITCODE -ne 0) { throw 'The copy of BooksQ was not deleted' }
+Invoke-Compose -Arguments @('up', '-d', '--no-build', '--wait', '--wait-timeout', '240', 'books-q')
+Invoke-Scenario 'query-rebuilt'
+Test-Stopped 'rabbitmq' 'broker-offline' 'broker-recovered'
+Invoke-Scenario 'lost-copy'
 Invoke-Scenario 'replay'
 Invoke-Scenario 'contracts'
 Invoke-Scenario 'race'
-Invoke-Compose -Arguments @('up', '-d', '--no-build', '--force-recreate', '--wait', '--wait-timeout', '420', 'books', 'authors', 'genres', 'readers', 'lending', 'users')
+Invoke-Compose -Arguments (@('up', '-d', '--no-build', '--force-recreate', '--wait', '--wait-timeout', '600') + $instances)
 Invoke-Scenario 'persistence'
 Test-Notifications
-Write-Host 'ALL DOMAIN CHECKS PASSED, including ownership, ISBN, account creation, loan, renewal, return, recovery, replay, persistence and notifications.'
+Write-Host 'ALL DOMAIN CHECKS PASSED, including Command and Query, ownership, ISBN, account creation, loan, renewal, return, lost copy, recovery, replay, persistence and notifications.'

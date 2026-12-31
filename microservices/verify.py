@@ -1,4 +1,4 @@
-"""Black-box checks of the six domain processes, their JWTs and real RabbitMQ deliveries."""
+"""Black-box checks of the six services, each one with Command (C) and Query (Q), their JWTs and real RabbitMQ deliveries."""
 import base64
 import json
 import os
@@ -12,6 +12,7 @@ from urllib.request import Request, urlopen
 
 BASE = 'http://gateway'
 SERVICES = ('users', 'authors', 'genres', 'books', 'readers', 'lending')
+INSTANCES = [service + role for service in SERVICES for role in ('-c', '-q')]
 STATE = Path('/state/scenario.json')
 TOKEN = None
 ISBN = '9780132350884'
@@ -74,12 +75,57 @@ def items(body):
     return body if isinstance(body, list) else next(value for value in body.values() if isinstance(value, list))
 
 
-def drained():
-    for service in SERVICES:
-        status, _, info = call('GET', 'http://' + service + ':8080/api/system/status')
-        if status != 200 or info['pendingInbox'] or info['pendingOutbox']:
-            return False
+def drained(instances=None):
+    # Two readings, because a message can be between the outbox of one service and the inbox of another.
+    for reading in range(2):
+        for instance in instances or INSTANCES:
+            status, _, info = call('GET', 'http://' + instance + ':8080/api/system/status')
+            if status != 200 or info['pendingInbox'] or info['pendingOutbox']:
+                return False
+        if reading == 0:
+            time.sleep(0.5)
     return True
+
+
+def answered_by(headers):
+    return headers['X-LMS-Instance'] or ''
+
+
+def same_answers(service, paths, token=None):
+    """C and Q have different databases, so equal answers mean that the events carried everything."""
+    for path in paths:
+        # The same Host, because the links and the ETag of the answers contain it.
+        answers = [call('GET', 'http://' + service + role + ':8080' + path, headers={'Host': 'gateway'}, token=token)
+                   for role in ('-c', '-q')]
+        bodies = [body for _, _, body in answers]
+        if path.split('?')[0].endswith(('/top5', '/top5ByGenre', '/suggestions')):
+            # The rankings do not define an order for equal values, so only the size is compared.
+            check(answers[0][0] == answers[1][0] == 200 and len(items(bodies[0])) == len(items(bodies[1])),
+                  'C and Q give rankings of the same size: ' + path)
+            continue
+        check(answers[0][0] == answers[1][0] == 200 and bodies[0] == bodies[1] and answers[0][1]['ETag'] == answers[1][1]['ETag'],
+              'C and Q give the same answer: ' + path)
+
+
+def compare_all(state, reader_token):
+    year = state['readerNumber'].split('/')[0]
+    today = time.strftime('%Y-%m-%d')
+    same_answers('authors', ['/api/authors/' + str(state['author']), '/api/authors?name=Domain'])
+    same_answers('authors', ['/api/authors/top5', '/api/authors/' + str(state['author']) + '/books',
+                             '/api/authors/' + str(state['author']) + '/coauthors'], reader_token)
+    same_answers('genres', ['/api/genres', '/api/genres/top5', '/api/genres/lendingsPerMonthLastTwelveMonths',
+                            '/api/genres/lendingsAverageDurationPerMonth?startDate=' + year + '-01-01&endDate=' + today])
+    same_answers('books', ['/api/books/' + state['isbn'], '/api/books?title=Domain', '/api/books/top5',
+                           '/api/books/' + state['isbn'] + '/avgDuration'])
+    same_answers('books', ['/api/books/suggestions'], reader_token)
+    same_answers('readers', ['/api/readers?name=Reader', '/api/readers?phoneNumber=923456789', '/api/readers/top5',
+                             '/api/readers/top5ByGenre?genre=' + quote(state['genre']) + '&startDate=' + year + '-01-01&endDate=' + today])
+    same_answers('readers', ['/api/readers', '/api/readers/' + state['readerNumber'] + '/lendings?isbn=' + state['isbn']], reader_token)
+    same_answers('lending', ['/api/lendings/' + state['lending'], '/api/lendings/avgDuration'])
+    _, _, user = call('GET', '/api/readers', token=reader_token)
+    admin = login('admin@example.com', 'AdminLocal!123')
+    _, _, users = call('POST', '/api/admin/users/search', {'page': {'number': 1, 'limit': 5}, 'query': {'username': state['readerEmail']}}, token=admin)
+    same_answers('users', ['/api/admin/users/' + str(items(users)[0]['id'])], admin)
 
 
 def projection_has(isbn, author_name):
@@ -111,15 +157,31 @@ TOKEN = login()
 mode = os.getenv('VERIFY_MODE', 'full')
 if mode != 'full':
     state = json.loads(STATE.read_text()) if mode != 'notifications' else {}
-    if mode == 'consumer-offline':
-        patch_author(state, 'Consumer recovery ' + state['suffix'])
+    if mode == 'query-offline':
+        status, headers, _ = call('GET', '/api/books/' + state['isbn'])
+        check(status == 200 and answered_by(headers) == 'books-c', 'With BooksQ stopped, BooksC answers the reads')
+        patch_author(state, 'Query recovery ' + state['suffix'])
+        eventually(lambda: broker('GET', 'queues/%2F/lms.books.query.1.v1')[2].get('messages_ready', 0) > 0,
+                   'The queue of BooksQ keeps the events while it is stopped')
+    elif mode == 'command-offline':
+        status, headers, _ = call('GET', '/api/books/' + state['isbn'])
+        check(status == 200 and answered_by(headers) == 'books-q1', 'With BooksC stopped, BooksQ still answers the reads')
+        status, _, _ = form('PATCH', '/api/books/' + state['isbn'], {'title': 'Must fail'}, {'If-Match': headers['ETag']})
+        check(status in (502, 503, 504), 'With BooksC stopped, a change of a book is refused')
+        patch_author(state, 'Command recovery ' + state['suffix'])
+        eventually(lambda: projection_has(state['isbn'], state['authorName']), 'BooksQ receives an author change without BooksC')
         eventually(lambda: broker('GET', 'queues/%2F/lms.books.events.v1')[2].get('messages_ready', 0) > 0,
-                   'Durable Books queue retains events while Books is stopped')
+                   'The queue of BooksC keeps the events while it is stopped')
+    elif mode == 'query-rebuilt':
+        eventually(drained, 'The new BooksQ received the history of the six services')
+        _, headers, _ = call('GET', '/api/books/' + state['isbn'])
+        check(answered_by(headers) == 'books-q1', 'The new BooksQ answers the reads')
+        compare_all(state, login(state['readerEmail'], state['readerPassword']))
     elif mode == 'broker-offline':
         patch_author(state, 'Broker recovery ' + state['suffix'])
-        status, _, info = call('GET', 'http://authors:8080/api/system/status')
+        status, _, info = call('GET', 'http://authors-c:8080/api/system/status')
         check(status == 200 and info['pendingOutbox'] > 0, 'Outbox commits author event with RabbitMQ offline')
-    elif mode in ('consumer-recovered', 'broker-recovered', 'persistence'):
+    elif mode in ('query-recovered', 'command-recovered', 'broker-recovered', 'persistence'):
         eventually(lambda: projection_has(state['isbn'], state['authorName']), 'Books read projection contains recovered author update')
         eventually(drained, 'All services drain durable inboxes/outboxes')
         if mode == 'persistence':
@@ -129,7 +191,7 @@ if mode != 'full':
     elif mode == 'replay':
         admin = login('admin@example.com', 'AdminLocal!123')
         for service in SERVICES:
-            status, _, _ = call('POST', 'http://' + service + ':8080/api/system/replay', token=admin)
+            status, _, _ = call('POST', 'http://' + service + '-c:8080/api/system/replay', token=admin)
             check(status == 200, service + ' republishes its committed event history')
         eventually(drained, 'Replay completes with duplicate-safe receivers')
         check(projection_has(state['isbn'], state['authorName']), 'Replay preserves current aggregate state')
@@ -171,6 +233,29 @@ if mode != 'full':
         status, _, _ = call('GET', '/api/books/' + isbn)
         check(status == (200 if book_status == 201 else 404), 'Rejected concurrent registration leaves no partial book')
         eventually(drained, 'Concurrent changes converge without orphaned projections')
+    elif mode == 'lost-copy':
+        suffix = uuid.uuid4().hex[:8]
+        email, password = 'loss-' + suffix + '@example.com', 'ReaderLocal!123'
+        status, _, reader = form('POST', '/api/readers', {'username': email, 'password': password, 'fullName': 'Loss Reader ' + suffix,
+            'birthDate': '2000-01-01', 'phoneNumber': '912345678', 'gdpr': 'true', 'marketing': 'false', 'thirdParty': 'false',
+            'interestList': ['Computers']}, token='')
+        check(status == 201, 'Reader created for the lost copy')
+        eventually(drained, 'The reader reaches Lending')
+        status, _, loan = call('POST', '/api/lendings', {'isbn': state['isbn'], 'readerNumber': reader['readerNumber']})
+        check(status == 201, 'Loan created for the lost copy')
+        path = '/api/lendings/' + loan['lendingNumber']
+        eventually(drained, 'The loan reaches LendingQ')
+        _, headers, _ = call('GET', path)
+        status, answer, loss = call('POST', path + '/loss', {'commentary': 'Lost in the verification.'}, {'If-Match': headers['ETag']})
+        check(status == 200 and answered_by(answer) == 'lending-c' and loss['copyMarkedLost'] and loss['readerBlocked'],
+              'Books, Readers and Lending complete the lost copy process')
+        status, answer, loss = call('GET', path + '/loss')
+        check(status == 200 and answered_by(answer) == 'lending-c' and loss['status'] == 'COMPLETED', 'The state of the process is read from LendingC')
+        status, _, _ = call('POST', '/api/lendings', {'isbn': state['isbn'], 'readerNumber': reader['readerNumber']})
+        check(status == 403, 'The reader cannot have new loans')
+        eventually(drained, 'The closed loan reaches LendingQ')
+        status, answer, closed = call('GET', path)
+        check(status == 200 and answered_by(answer) == 'lending-q1' and closed['returnedDate'] is not None, 'LendingQ shows the loan closed')
     elif mode == 'notifications':
         eventually(drained, 'Services are ready for the notification scenario')
         suffix = uuid.uuid4().hex[:8]
@@ -215,14 +300,20 @@ if mode != 'full':
 
 suffix = uuid.uuid4().hex[:8]
 eventually(drained, 'Initial domain events replicated')
-for service in SERVICES:
-    status, _, data = call('GET', 'http://' + service + ':8080/api/system/status')
-    check(status == 200 and data['database'] == service, service + ' has its own database identity')
-    check((data['storedCredentialCount'] > 0) == (service == 'users'), 'Credentials owned only by Users/Auth: ' + service)
-    check(data['privateSigningKeyAvailable'] == (service == 'users'), 'JWT private key belongs only to Users/Auth: ' + service)
-    status, _, spec = call('GET', 'http://' + service + ':8080/api-docs')
+for instance in INSTANCES:
+    service, role = instance.split('-')
+    status, _, data = call('GET', 'http://' + instance + ':8080/api/system/status')
+    check(status == 200 and data['database'] == service and data['role'] == {'c': 'command', 'q': 'query'}[role],
+          instance + ' has its own database and role')
+    check((data['storedCredentialCount'] > 0) == (instance == 'users-c'), 'Credentials owned only by UsersC: ' + instance)
+    check(data['privateSigningKeyAvailable'] == (instance == 'users-c'), 'JWT private key belongs only to UsersC: ' + instance)
+    status, _, spec = call('GET', 'http://' + instance + ':8080/api-docs')
     forbidden_path = '/api/authors' if service != 'authors' else '/api/books'
-    check(forbidden_path not in spec['paths'], service + ' exposes only its domain controllers')
+    check(forbidden_path not in spec['paths'], instance + ' exposes only its domain controllers')
+own_path = {'users': '/api/admin/users', 'lending': '/api/lendings'}
+for service in SERVICES:
+    status, headers, _ = call('POST', 'http://' + service + '-q:8080' + own_path.get(service, '/api/' + service), {})
+    check(status == 405 and answered_by(headers) == service + '-q1', service + '-q refuses changes')
 
 status, _, _ = call('GET', '/api/bibliographic/not-an-isbn')
 check(status == 400, 'Books rejects invalid ISBN')
@@ -241,9 +332,11 @@ check(status in (201, 409), 'ISBN-only registration with Authors and Genres proj
 status, _, _ = call('POST', '/api/bibliographic/' + ISBN + '/registration', {})
 check(status == 409, 'Duplicate ISBN rejected')
 
-status, _, author = form('POST', '/api/authors', {'name': 'Domain Author ' + suffix, 'bio': 'Created in Authors service.'})
-check(status == 201, 'Authors creates author')
+status, headers, author = form('POST', '/api/authors', {'name': 'Domain Author ' + suffix, 'bio': 'Created in Authors service.'})
+check(status == 201 and answered_by(headers) == 'authors-c', 'AuthorsC creates the author')
 author_id = author['authorNumber']
+status, headers, _ = call('GET', '/api/authors/' + str(author_id))
+check(status == 200, 'An author can be read immediately after it is created (by ' + answered_by(headers) + ')')
 genre_name = 'Domain Genre ' + suffix
 status, _, _ = call('POST', '/api/genres', {'genre': genre_name})
 check(status == 201, 'Genres creates genre')
@@ -251,6 +344,8 @@ renamed = 'Renamed Genre ' + suffix
 status, _, _ = call('PUT', '/api/genres/' + quote(genre_name), {'genre': renamed})
 check(status == 200, 'Genres renames its aggregate')
 eventually(drained, 'Author and genre events arrive at Books')
+status, headers, _ = call('GET', '/api/authors/' + str(author_id))
+check(status == 200 and answered_by(headers) == 'authors-q1', 'AuthorsQ answers after it receives the event of AuthorsC')
 isbn = new_isbn()
 status, _, incomplete = call('POST', '/api/bibliographic/' + isbn + '/registration', {})
 check(status == 422 and incomplete['book'] is None, 'Incomplete book is not persisted')
@@ -290,6 +385,7 @@ status, headers, loan = call('POST', '/api/lendings/' + lending_number + '/renew
 check(status == 200 and loan['limitDate'] > old_limit, 'Lending renews under the existing policy')
 status, _, _ = call('POST', '/api/lendings/' + lending_number + '/renewal', headers={'If-Match': old_etag}, token=reader_token)
 check(status == 409, 'Stale lending version rejected')
+eventually(drained, 'The renewal reaches LendingQ')
 status, headers, _ = call('GET', '/api/lendings/' + lending_number, token=reader_token)
 status, _, returned = call('PATCH', '/api/lendings/' + lending_number, {'commentary': 'Returned during distributed verification.'},
                            {'If-Match': headers['ETag']}, token=reader_token)
@@ -312,9 +408,9 @@ login(reader_email, new_password)
 status, _, _ = call('POST', '/api/public/login', {'username': reader_email, 'password': reader_password}, token='')
 check(status == 401, 'Previous password no longer authenticates')
 eventually(drained, 'Account/profile updates converge')
-for service in SERVICES:
+for service in INSTANCES:
     status, _, info = call('GET', 'http://' + service + ':8080/api/system/status')
-    check((info['storedCredentialCount'] > 0) == (service == 'users'), 'Updated password never enters replicas: ' + service)
+    check((info['storedCredentialCount'] > 0) == (service == 'users-c'), 'Updated password never enters replicas: ' + service)
 
 unused_genre = 'Unused Genre ' + suffix
 status, _, _ = call('POST', '/api/genres', {'genre': unused_genre})
@@ -323,7 +419,12 @@ status, _, _ = call('DELETE', '/api/genres/' + quote(unused_genre))
 check(status == 204, 'Unused genre deletion succeeds')
 eventually(drained, 'Deletion event converges')
 state = {'suffix': suffix, 'isbn': isbn, 'author': author_id, 'authorName': author['name'],
-         'readerEmail': reader_email, 'readerPassword': new_password, 'lending': lending_number}
+         'readerNumber': reader_number, 'genre': renamed, 'readerEmail': reader_email, 'readerPassword': new_password, 'lending': lending_number}
+_, headers, _ = call('GET', '/api/books/' + isbn)
+check(answered_by(headers) == 'books-q1', 'Reads go to the Q')
+_, headers, _ = call('GET', '/api/bibliographic/' + ISBN)
+check(answered_by(headers) == 'books-c', 'The lookup of an ISBN goes to BooksC')
+compare_all(state, login(reader_email, new_password))
 STATE.parent.mkdir(exist_ok=True)
 STATE.write_text(json.dumps(state))
 print('ALL SIX-DOMAIN CHECKS PASSED', flush=True)

@@ -10,7 +10,7 @@ services:
       retries: 20
   rabbitmq:
     volumes: [rabbit-domain-demo-data:/var/lib/rabbitmq]
-  books:
+  books-c:
     environment:
       DOMAIN_DEMO: 'true'
       BIBLIOGRAPHIC_GOOGLE_BOOKS_URL: http://providers:8000/google
@@ -18,21 +18,33 @@ services:
     volumes: [books-demo-data:/data]
     depends_on:
       providers: {condition: service_healthy}
-  authors:
+  authors-c:
     environment: {DOMAIN_DEMO: 'true'}
     volumes: [authors-demo-data:/data]
-  genres:
+  genres-c:
     environment: {DOMAIN_DEMO: 'true'}
     volumes: [genres-demo-data:/data]
-  readers:
+  readers-c:
     environment: {DOMAIN_DEMO: 'true'}
     volumes: [readers-demo-data:/data]
-  lending:
+  lending-c:
     environment: {DOMAIN_DEMO: 'true', NOTIFICATION_CHECK_CRON: '${NOTIFICATION_CHECK_CRON:--}'}
     volumes: [lending-demo-data:/data]
-  users:
+  users-c:
     environment: {DOMAIN_DEMO: 'true'}
     volumes: [users-demo-data:/data]
+  books-q:
+    volumes: [books-query-demo-data:/data]
+  authors-q:
+    volumes: [authors-query-demo-data:/data]
+  genres-q:
+    volumes: [genres-query-demo-data:/data]
+  readers-q:
+    volumes: [readers-query-demo-data:/data]
+  lending-q:
+    volumes: [lending-query-demo-data:/data]
+  users-q:
+    volumes: [users-query-demo-data:/data]
   verify:
     image: python:3.12-alpine
     profiles: [verify]
@@ -50,4 +62,10 @@ volumes:
   readers-demo-data:
   lending-demo-data:
   users-demo-data:
+  books-query-demo-data:
+  authors-query-demo-data:
+  genres-query-demo-data:
+  readers-query-demo-data:
+  lending-query-demo-data:
+  users-query-demo-data:
   verification-state:

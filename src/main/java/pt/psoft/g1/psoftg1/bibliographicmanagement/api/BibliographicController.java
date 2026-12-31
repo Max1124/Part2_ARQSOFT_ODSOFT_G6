@@ -14,6 +14,7 @@ import java.net.URI;
 import java.util.List;
 
 @org.springframework.context.annotation.Profile("!domains | books")
+@pt.psoft.g1.psoftg1.domains.CommandSide
 @RestController
 @RequestMapping("/api/bibliographic")
 @RolesAllowed("LIBRARIAN")

@@ -5,12 +5,13 @@ import java.time.Instant;
 import org.slf4j.*;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
+import pt.psoft.g1.psoftg1.domains.CommandSide;
 import org.springframework.transaction.support.TransactionTemplate;
 import pt.psoft.g1.psoftg1.domains.DomainContext;
 import pt.psoft.g1.psoftg1.readermanagement.repositories.ReaderRepository;
 
 /** Readers' side of the saga: blocks the reader and answers with ReaderBlockedForLostCopy or ReaderBlockFailed. */
-@Service @Profile("readers & domains")
+@Service @Profile("readers & domains") @CommandSide
 public class ReaderBlockHandler implements SagaParticipant {
     private static final Logger LOG = LoggerFactory.getLogger(ReaderBlockHandler.class);
     private final DomainContext context;

@@ -37,6 +37,8 @@ C has the original data in one H2 server. Each Q has its own copy, updated by ev
 
 The instances of a C share one queue, and only one of them consumes it at a time (*single active consumer*). This keeps the order of the events.
 
+**Limit of H2 found in the implementation:** H2 reuses the last result of a query. When a read happened during the commit of an event, a Q could answer with the old data until the next change: 5 of 60 changes in a test with 12 readers at the same time. The setting `OPTIMIZE_REUSE_RESULTS=FALSE` corrects it.
+
 ## Is H2 enough?
 
 | Use | Mode of H2 | State |

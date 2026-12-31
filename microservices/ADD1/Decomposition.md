@@ -69,8 +69,8 @@ Patterns: CQRS, strangler fig, database per service, domain events, outbox and i
 | ID | Design decision | Rationale | State |
 |---|---|---|---|
 | DEC-01 | Six microservices, by the criteria above. | Each part changes, fails and scales alone. | Exists |
-| DEC-02 | Each service has two parts: C for `POST`, `PUT`, `PATCH` and `DELETE`, and Q for `GET`. | Reads and changes fail, scale and wait separately. | Missing |
-| DEC-03 | Only C of the owner changes the data. Q and the other services keep copies, updated by events. | Replaces the reading of tables of other modules. | Exists between services. Missing for Q. |
+| DEC-02 | Each service has two parts: C for `POST`, `PUT`, `PATCH` and `DELETE`, and Q for `GET`. | Reads and changes fail, scale and wait separately. | Exists |
+| DEC-03 | Only C of the owner changes the data. Q and the other services keep copies, updated by events. | Replaces the reading of tables of other modules. | Exists |
 | DEC-04 | The gateway keeps the URLs and chooses C or Q by the HTTP method. The APIs have three layers: experience, process and system. | Clients do not see the change (NFR-4, NFR-5). | Partial |
 | DEC-05 | APIs and events change only by adding optional data. Consumers define contracts. | Two versions can work together (QAS9). | Partial |
 
@@ -87,7 +87,7 @@ The rule is the method, so it is easy to explain. Three cases need attention:
 
 - **Searches with `POST`** (such as `POST /api/books/search`) go to C, which also has the data.
 - **Login** is a `POST` and goes to UsersC. Passwords stay only there.
-- **Two `GET` go to C**, because Q does not have the data: the lookup of an ISBN in external sources, and the state of a process.
+- **Three `GET` go to C**, because Q does not have the data: the lookup of an ISBN in external sources, the files of the photos, and the state of a process.
 
 ### API-led connectivity
 

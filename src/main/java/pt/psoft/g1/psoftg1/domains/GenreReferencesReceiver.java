@@ -9,7 +9,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
-@Service @Profile("genres & domains")
+@Service @Profile("genres & domains") @CommandSide
 public class GenreReferencesReceiver {
     private final ObjectMapper json;
     private final DomainContext context;

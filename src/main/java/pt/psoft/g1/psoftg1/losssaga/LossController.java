@@ -7,6 +7,7 @@ import java.time.Instant;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
+import pt.psoft.g1.psoftg1.domains.CommandSide;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.context.request.WebRequest;
@@ -18,7 +19,7 @@ import pt.psoft.g1.psoftg1.lendingmanagement.repositories.LendingRepository;
 import pt.psoft.g1.psoftg1.shared.services.ConcurrencyService;
 
 @Tag(name = "Lost copies", description = "Reports the loss of a book copy on an active lending (saga across Lending, Books and Readers)")
-@Profile("lending & domains")
+@Profile("lending & domains") @CommandSide
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/lendings/{year}/{seq}/loss")

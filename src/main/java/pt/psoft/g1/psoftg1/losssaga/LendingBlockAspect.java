@@ -6,6 +6,7 @@ import org.aspectj.lang.annotation.Before;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
+import pt.psoft.g1.psoftg1.domains.CommandSide;
 import pt.psoft.g1.psoftg1.exceptions.LendingForbiddenException;
 import pt.psoft.g1.psoftg1.lendingmanagement.services.CreateLendingRequest;
 
@@ -13,7 +14,7 @@ import pt.psoft.g1.psoftg1.lendingmanagement.services.CreateLendingRequest;
  * Refuses new lendings for readers with an open lost-copy block. Ordered inside DomainWriteAspect, so the check runs
  * after it took the service lock and is serialised with the loss transaction.
  */
-@Aspect @Component @Profile("lending & domains") @Order(-50)
+@Aspect @Component @Profile("lending & domains") @Order(-50) @CommandSide
 public class LendingBlockAspect {
     private final ReaderLendingBlockRepository blocks;
     public LendingBlockAspect(ReaderLendingBlockRepository blocks) { this.blocks = blocks; }

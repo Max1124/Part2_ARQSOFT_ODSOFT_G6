@@ -58,7 +58,7 @@ T3 follows the class guidance and needs no new service. U2 uses less hardware.
 
 | ID | Design decision | Rationale | State |
 |---|---|---|---|
-| AVAI-01 | C and Q run in different processes and receive requests only when ready. If Q stops, the gateway sends the reads to C. | One failure does not stop the reads (QAS5). | Missing |
+| AVAI-01 | C and Q run in different processes and receive requests only when ready. If Q stops, the gateway sends the reads to C. | One failure does not stop the reads (QAS5). | Exists |
 | AVAI-02 | Docker Swarm replaces failed instances, starts the new version before it stops the old one, and returns to the previous version if the new one is unhealthy. | Updates without downtime (QAS7). | Missing |
 | AVAI-03 | Services use local copies and save their events. A request that needs a stopped service receives `503` quickly. | A failure stays in one service (QAS5). | Partial: the wait is still 10 seconds |
 | AVAI-04 | Each process is a saga. The service that receives the request orchestrates it and saves its state. | No partial changes (QAS6). | Only P2-FR3 |

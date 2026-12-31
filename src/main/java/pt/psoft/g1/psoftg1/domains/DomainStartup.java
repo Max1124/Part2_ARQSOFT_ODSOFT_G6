@@ -25,17 +25,26 @@ public class DomainStartup implements CommandLineRunner {
     private final boolean demo;
     private final String librarianPassword;
     private final String adminPassword;
+    private final DomainInboxRepository inbox;
+    private final DomainSnapshotStateRepository received;
+    private volatile boolean started;
     private volatile boolean ready;
     public DomainStartup(DomainContext context, TransactionTemplate transactions, UserRepository users,
             DomainJournal journal, EntityManager entities, ForbiddenNameService forbiddenNames, AuthorService authors,
-            GenreService genres, @Value("${domain.demo:false}") boolean demo,
+            GenreService genres, DomainInboxRepository inbox, DomainSnapshotStateRepository received, @Value("${domain.demo:false}") boolean demo,
             @Value("${domain.librarian-password}") String librarianPassword, @Value("${domain.admin-password}") String adminPassword) {
         this.context = context; this.transactions = transactions; this.users = users; this.journal = journal;
-        this.entities = entities; this.forbiddenNames = forbiddenNames; this.authors = authors; this.genres = genres;
+        this.entities = entities; this.forbiddenNames = forbiddenNames; this.authors = authors; this.genres = genres; this.inbox = inbox; this.received = received;
         this.demo = demo; this.librarianPassword = librarianPassword; this.adminPassword = adminPassword;
     }
-    public boolean ready() { return ready; }
+    /** C is ready when it started. Q also needs the history of all services, applied once. */
+    public boolean ready() {
+        if (!ready) ready = started && (!context.query()
+                || received.count() == DomainContext.SERVICES.size() && inbox.countByAppliedFalse() == 0);
+        return ready;
+    }
     @Override public void run(String... args) {
+        if (context.query()) { started = true; return; } // the data of a Q comes only from events
         transactions.executeWithoutResult(status -> {
             context.lock();
             forbiddenNames.loadDataFromFile("forbiddenNames.txt");
@@ -50,7 +59,7 @@ public class DomainStartup implements CommandLineRunner {
             }
             if (demo && context.name().equals("genres") && genres.findByString("Computers").isEmpty()) genres.create("Computers");
         });
-        ready = true;
+        started = true;
     }
     private void seedUser(String username, String password, boolean admin) {
         if (users.findByUsername(username).isPresent()) return;

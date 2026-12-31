@@ -53,7 +53,7 @@ It keeps the Project 1 mechanism. C and Q restart separately, so the reads conti
 
 | ID | Design decision | Rationale | State |
 |---|---|---|---|
-| CFG-01 | Settings are environment variables, checked at startup. | An invalid value is found immediately, as in Project 1. | Partial: the new ones are not checked |
+| CFG-01 | Settings are environment variables, checked at startup. | An invalid value is found immediately, as in Project 1. | Partial: the role is checked |
 | CFG-02 | The Project 1 settings keep their names and have one owner. The deployment file shows them. | Only the owner restarts (NFR-6). | Partial |
 | CFG-03 | Each service has its own image, used by C and Q. The role and the number of instances are deployment settings. | A service can change alone (NFR-8), and C and Q always have the same version. | Missing: five services share one image |
 

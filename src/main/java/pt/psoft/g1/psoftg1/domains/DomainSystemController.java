@@ -25,7 +25,7 @@ public class DomainSystemController {
     }
     @GetMapping("/status")
     public Map<String, Object> status() {
-        return Map.of("service", context.name(), "database", context.name(), "pendingInbox", inbox.countByAppliedFalse(),
+        return Map.of("service", context.name(), "role", context.query() ? "query" : "command", "database", context.name(), "pendingInbox", inbox.countByAppliedFalse(),
                 "pendingOutbox", outbox.countByPublishedFalse(), "eventsRecorded", outbox.count(),
                 "privateSigningKeyAvailable", new org.springframework.core.io.ClassPathResource("rsa.private.key").exists(),
                 "storedCredentialCount", db.queryForObject("select count(*) from t_user where password <> ?", Long.class, "CREDENTIALS_OWNED_BY_USERS_SERVICE"));

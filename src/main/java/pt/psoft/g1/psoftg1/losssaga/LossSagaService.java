@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import pt.psoft.g1.psoftg1.domains.CommandSide;
 import org.springframework.transaction.support.TransactionTemplate;
 import pt.psoft.g1.psoftg1.domains.DomainContext;
 import pt.psoft.g1.psoftg1.domains.DomainJournal;
@@ -24,7 +25,7 @@ import pt.psoft.g1.psoftg1.lendingmanagement.repositories.LendingRepository;
  * Every state change runs in one transaction that first takes the service lock, so replies, the timeout job and
  * the relayer cannot race each other; only the first terminal transition wins.
  */
-@Service @Profile("lending & domains")
+@Service @Profile("lending & domains") @CommandSide
 public class LossSagaService implements SagaParticipant, SagaPublishListener {
     private static final Logger LOG = LoggerFactory.getLogger(LossSagaService.class);
     private final DomainContext context;

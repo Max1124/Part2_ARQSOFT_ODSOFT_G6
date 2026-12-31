@@ -22,7 +22,7 @@ public class DomainInboxProcessor {
         this.inbox = inbox; this.context = context; this.snapshots = snapshots;
         this.transactions = transactions; this.db = db; this.json = json;
     }
-    @Scheduled(fixedDelay = 500, initialDelay = 5000)
+    @Scheduled(fixedDelayString = "${lms.events.apply-ms:250}", initialDelay = 5000)
     public void process() {
         for (var candidate : inbox.findAllByAppliedFalseOrderByReceivedAtAsc()) {
             try {

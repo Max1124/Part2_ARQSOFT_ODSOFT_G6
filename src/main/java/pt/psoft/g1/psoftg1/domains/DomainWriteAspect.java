@@ -40,7 +40,7 @@ public class DomainWriteAspect {
     public Object write(ProceedingJoinPoint call) throws Throwable {
         if (!WRITES.contains(call.getSignature().getName())) return call.proceed();
         String owner = OWNERS.get(call.getSignature().getDeclaringType().getSimpleName());
-        if (!context.name().equals(owner)) throw new IllegalStateException("Mutation belongs to service " + owner);
+        if (context.query() || !context.name().equals(owner)) throw new IllegalStateException("Mutation belongs to the Command of " + owner);
         String method = call.getSignature().getName();
         boolean checkReferences = Set.of("create", "save").contains(method)
                 || owner.equals("books") && method.equals("update")

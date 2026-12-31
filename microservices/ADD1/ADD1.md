@@ -252,7 +252,7 @@ QAS4 is after QAS3 because it depends on it.
 
 One JAR and one database file. A peak in searches needs a copy of everything, a failure stops everything, and a change needs a deployment of everything.
 
-The six services already exist in a first version (`865434a`), with one instance of each and **without the division into C and Q**.
+The six services already exist in a first version (`865434a`), with one instance of each and without the division into C and Q. The division was added on 2026-12-31.
 
 ## To-be views
 
@@ -282,8 +282,8 @@ C and Q of a service are the **same image**, with a different setting. Each C ha
 | Requirement | Scenario | Decisions | State of the code |
 |---|---|---|---|
 | NFR-4, NFR-5 | QAS9 | DEC-01 to DEC-05 | Services and gateway exist. C and Q, and contract tests, are missing. |
-| NFR-2, NFR-9 | QAS1, QAS2, QAS10 | PERF-01 to PERF-04 | Missing |
-| NFR-2, NFR-7 | QAS3 | SCAL-01 to SCAL-03 | Missing |
+| NFR-2, NFR-9 | QAS1, QAS2, QAS10 | PERF-01 to PERF-04 | Partial: only the login is isolated |
+| NFR-2, NFR-7 | QAS3 | SCAL-01 to SCAL-03 | Partial: each Q has its copy |
 | NFR-3 | QAS4 | ELAS-01, ELAS-02 | Missing |
 | NFR-1, NFR-7 | QAS5 | DEC-02, AVAI-01, AVAI-03 | Local copies and outbox exist. The rest is missing. |
 | NFR-8 | QAS7 | AVAI-02, CFG-03 | Missing |
@@ -310,8 +310,8 @@ For each experiment, the analysis must say what was observed, the architectural 
 ## Implementation order
 
 1. Repeat the baseline 3 times (E1). **Done.**
-2. The role setting and the gateway routing. The services share the code, so this gives C and Q to all six.
-3. The event queue of each Q, and the H2 server of each C.
+2. The role setting and the gateway routing. The services share the code, so this gives C and Q to all six. **Done.**
+3. The event queue of each Q (**done**), and the H2 server of each C.
 4. P2-FR1, P2-FR2, and the missing part of P2-FR3 (AVAI-05).
 5. PERF-02 to PERF-04: Top 5, lists, remote waits and gateway connections.
 6. Docker Swarm, updates and the controller.

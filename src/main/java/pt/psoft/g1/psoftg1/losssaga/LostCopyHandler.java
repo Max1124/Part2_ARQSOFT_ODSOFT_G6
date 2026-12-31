@@ -5,12 +5,13 @@ import java.time.Instant;
 import org.slf4j.*;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
+import pt.psoft.g1.psoftg1.domains.CommandSide;
 import org.springframework.transaction.support.TransactionTemplate;
 import pt.psoft.g1.psoftg1.bookmanagement.repositories.BookRepository;
 import pt.psoft.g1.psoftg1.domains.DomainContext;
 
 /** Books' side of the saga: records the lost copy and answers with CopyMarkedLost or CopyLossFailed. */
-@Service @Profile("books & domains")
+@Service @Profile("books & domains") @CommandSide
 public class LostCopyHandler implements SagaParticipant {
     private static final Logger LOG = LoggerFactory.getLogger(LostCopyHandler.class);
     private final DomainContext context;

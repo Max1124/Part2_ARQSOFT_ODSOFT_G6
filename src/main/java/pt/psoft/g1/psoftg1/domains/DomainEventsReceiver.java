@@ -15,11 +15,18 @@ public class DomainEventsReceiver {
     private final ObjectMapper json;
     private final DomainInboxRepository inbox;
     private final DomainSnapshots snapshots;
-    public DomainEventsReceiver(ObjectMapper json, DomainInboxRepository inbox, DomainSnapshots snapshots) {
-        this.json = json; this.inbox = inbox; this.snapshots = snapshots;
+    private final DomainSnapshotStateRepository received;
+    public DomainEventsReceiver(ObjectMapper json, DomainInboxRepository inbox, DomainSnapshots snapshots,
+                                DomainSnapshotStateRepository received) {
+        this.json = json; this.inbox = inbox; this.snapshots = snapshots; this.received = received;
     }
-    @RabbitListener(queues = "lms.${domain.name}.events.v1", concurrency = "1") @Transactional
+    @RabbitListener(queues = "#{@domainContext.eventsQueue()}", concurrency = "1") @Transactional
     public void receive(Message message) {
+        // Sent after the history of a service, so everything before it is already in the inbox.
+        if (SnapshotRequestsReceiver.COMPLETE.equals(message.getMessageProperties().getType())) {
+            received.save(new DomainSnapshotState(new String(message.getBody(), StandardCharsets.UTF_8)));
+            return;
+        }
         try {
             var event = json.readValue(message.getBody(), DomainEvent.class);
             snapshots.validate(event);

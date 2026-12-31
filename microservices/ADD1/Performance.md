@@ -54,7 +54,7 @@ Pattern: CQRS.
 
 | ID | Design decision | Rationale | State |
 |---|---|---|---|
-| PERF-01 | Login runs in UsersC, separate from all reads. | Its CPU cost protects the passwords and cannot be removed, so it is isolated (QAS1). | Missing |
+| PERF-01 | Login runs in UsersC, separate from all reads. | Its CPU cost protects the passwords and cannot be removed, so it is isolated (QAS1). | Exists |
 | PERF-02 | BooksC and ReadersC ask the other service **before** they take the write lock. | A slow service delays only one request (QAS2). | Missing |
 | PERF-03 | Q keeps the Top 5 and the reports for 60 seconds *(proposed)*, and lists use fewer queries. | Removes the most expensive calculations (QAS1). | Missing |
 | PERF-04 | The gateway keeps its connections open. A read never waits for another service or for RabbitMQ. | The extra step costs as little as possible (QAS10). | Partial: reads already use local copies |

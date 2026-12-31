@@ -12,7 +12,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import pt.psoft.g1.psoftg1.usermanagement.model.*;
 import pt.psoft.g1.psoftg1.usermanagement.repositories.UserRepository;
 
-@Service @Profile("users & domains")
+@Service @Profile("users & domains") @CommandSide
 public class UsersAccountReceiver {
     private final UserRepository users;
     private final PasswordEncoder passwords;

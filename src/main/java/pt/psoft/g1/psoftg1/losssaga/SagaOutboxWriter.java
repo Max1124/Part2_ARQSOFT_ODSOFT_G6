@@ -7,9 +7,10 @@ import java.time.Instant;
 import java.util.UUID;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
+import pt.psoft.g1.psoftg1.domains.CommandSide;
 
 /** Appends saga events to the outbox. Must be called inside the transaction that changes the state. */
-@Component @Profile("domains")
+@Component @Profile("domains") @CommandSide
 public class SagaOutboxWriter {
     private final SagaOutboxRepository outbox;
     private final ObjectMapper json;

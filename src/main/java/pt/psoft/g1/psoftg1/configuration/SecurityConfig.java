@@ -191,6 +191,7 @@ public class SecurityConfig {
     // Used by JwtAuthenticationProvider to generate JWT tokens
     @Bean
     @org.springframework.context.annotation.Profile("!domains | users")
+    @pt.psoft.g1.psoftg1.domains.CommandSide
     public JwtEncoder jwtEncoder(@Value("${jwt.private.key}") RSAPrivateKey privateKey) {
         final JWK jwk = new RSAKey.Builder(this.rsaPublicKey).privateKey(privateKey).build();
         final JWKSource<SecurityContext> jwks = new ImmutableJWKSet<>(new JWKSet(jwk));

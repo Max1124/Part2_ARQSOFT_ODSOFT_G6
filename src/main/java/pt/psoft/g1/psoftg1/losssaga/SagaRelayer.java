@@ -16,6 +16,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import pt.psoft.g1.psoftg1.domains.CommandSide;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -23,7 +24,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Only the event that starts a saga is abandoned after {@code lms.saga.max-attempts}; compensation events retry forever,
  * because a lost compensation would leave Books and Readers inconsistent.
  */
-@Service @Profile("domains")
+@Service @Profile("domains") @CommandSide
 public class SagaRelayer {
     private static final Logger LOG = LoggerFactory.getLogger(SagaRelayer.class);
     private final RabbitTemplate rabbit;

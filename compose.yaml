@@ -3,8 +3,6 @@ x-domain: &domain
   image: part2-lms-domain:local
   restart: unless-stopped
   environment: &environment
-    DOMAIN_NAME: books
-    SPRING_PROFILES_ACTIVE: domains,books
     RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-lms-local-demo}
     JAVA_TOOL_OPTIONS: -Xms64m -Xmx256m
     LMS_LIBRARIAN_PASSWORD: ${LMS_LIBRARIAN_PASSWORD:-DemoLocal!123}
@@ -34,61 +32,91 @@ services:
       timeout: 5s
       retries: 40
     restart: unless-stopped
-  books:
+  # Each service has two processes of the same program: C (command) changes the data, and Q (query) answers the GET.
+  # C and Q have different databases. RabbitMQ carries the changes from one to the other.
+  books-c:
     <<: *domain
     build:
       context: .
       target: domain
     environment:
       <<: *environment
+      LMS_ROLE: command
+      DOMAIN_NAME: books
+      SPRING_PROFILES_ACTIVE: domains,books
       BIBLIOGRAPHIC_SOURCES: ${BIBLIOGRAPHIC_SOURCES:-google-books,open-library}
       BIBLIOGRAPHIC_TIMEOUT_MS: ${BIBLIOGRAPHIC_TIMEOUT_MS:-10000}
       GOOGLE_BOOKS_API_KEY: ${GOOGLE_BOOKS_API_KEY:-}
     ports: ['127.0.0.1:8081:8080']
     volumes: [books-data:/data]
-  authors:
+  books-q:
     <<: *domain
     environment:
       <<: *environment
+      LMS_ROLE: query
+      DOMAIN_NAME: books
+      SPRING_PROFILES_ACTIVE: domains,books
+    ports: ['127.0.0.1:8091:8080']
+    volumes: [books-query-data:/data]
+  authors-c:
+    <<: *domain
+    environment:
+      <<: *environment
+      LMS_ROLE: command
       DOMAIN_NAME: authors
       SPRING_PROFILES_ACTIVE: domains,authors
     ports: ['127.0.0.1:8082:8080']
     volumes: [authors-data:/data]
-    depends_on:
-      books:
-        condition: service_started
-      rabbitmq:
-        condition: service_healthy
-  genres:
+  authors-q:
     <<: *domain
     environment:
       <<: *environment
+      LMS_ROLE: query
+      DOMAIN_NAME: authors
+      SPRING_PROFILES_ACTIVE: domains,authors
+    ports: ['127.0.0.1:8092:8080']
+    volumes: [authors-query-data:/data]
+  genres-c:
+    <<: *domain
+    environment:
+      <<: *environment
+      LMS_ROLE: command
       DOMAIN_NAME: genres
       SPRING_PROFILES_ACTIVE: domains,genres
     ports: ['127.0.0.1:8083:8080']
     volumes: [genres-data:/data]
-    depends_on:
-      books:
-        condition: service_started
-      rabbitmq:
-        condition: service_healthy
-  readers:
+  genres-q:
     <<: *domain
     environment:
       <<: *environment
+      LMS_ROLE: query
+      DOMAIN_NAME: genres
+      SPRING_PROFILES_ACTIVE: domains,genres
+    ports: ['127.0.0.1:8093:8080']
+    volumes: [genres-query-data:/data]
+  readers-c:
+    <<: *domain
+    environment:
+      <<: *environment
+      LMS_ROLE: command
       DOMAIN_NAME: readers
       SPRING_PROFILES_ACTIVE: domains,readers
     ports: ['127.0.0.1:8084:8080']
     volumes: [readers-data:/data]
-    depends_on:
-      books:
-        condition: service_started
-      rabbitmq:
-        condition: service_healthy
-  lending:
+  readers-q:
     <<: *domain
     environment:
       <<: *environment
+      LMS_ROLE: query
+      DOMAIN_NAME: readers
+      SPRING_PROFILES_ACTIVE: domains,readers
+    ports: ['127.0.0.1:8094:8080']
+    volumes: [readers-query-data:/data]
+  lending-c:
+    <<: *domain
+    environment:
+      <<: *environment
+      LMS_ROLE: command
       DOMAIN_NAME: lending
       SPRING_PROFILES_ACTIVE: domains,lending
       # Once a day at 09:00 (UTC), as in Project 1. Overdue readers are notified on every check.
@@ -104,12 +132,16 @@ services:
     extra_hosts: ['host.docker.internal:host-gateway']
     ports: ['127.0.0.1:8085:8080']
     volumes: [lending-data:/data]
-    depends_on:
-      books:
-        condition: service_started
-      rabbitmq:
-        condition: service_healthy
-  users:
+  lending-q:
+    <<: *domain
+    environment:
+      <<: *environment
+      LMS_ROLE: query
+      DOMAIN_NAME: lending
+      SPRING_PROFILES_ACTIVE: domains,lending
+    ports: ['127.0.0.1:8095:8080']
+    volumes: [lending-query-data:/data]
+  users-c:
     <<: *domain
     image: part2-lms-users:local
     build:
@@ -117,10 +149,20 @@ services:
       target: users
     environment:
       <<: *environment
+      LMS_ROLE: command
       DOMAIN_NAME: users
       SPRING_PROFILES_ACTIVE: domains,users
     ports: ['127.0.0.1:8086:8080']
     volumes: [users-data:/data]
+  users-q:
+    <<: *domain
+    environment:
+      <<: *environment
+      LMS_ROLE: query
+      DOMAIN_NAME: users
+      SPRING_PROFILES_ACTIVE: domains,users
+    ports: ['127.0.0.1:8096:8080']
+    volumes: [users-query-data:/data]
   # Test mailbox: receives every email and delivers none. Open http://localhost:18025 to read them.
   mailpit:
     image: axllent/mailpit:v1.22.3
@@ -130,13 +172,14 @@ services:
     image: nginx:1.27-alpine
     ports: ['127.0.0.1:8080:80']
     volumes: ['./microservices/nginx.conf:/etc/nginx/conf.d/default.conf:ro']
+    # Only the C are required: when a Q is not ready, its C answers the reads.
     depends_on:
-      books: {condition: service_healthy}
-      authors: {condition: service_healthy}
-      genres: {condition: service_healthy}
-      readers: {condition: service_healthy}
-      lending: {condition: service_healthy}
-      users: {condition: service_healthy}
+      books-c: {condition: service_healthy}
+      authors-c: {condition: service_healthy}
+      genres-c: {condition: service_healthy}
+      readers-c: {condition: service_healthy}
+      lending-c: {condition: service_healthy}
+      users-c: {condition: service_healthy}
     healthcheck:
       test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1/health']
       interval: 5s
@@ -151,3 +194,9 @@ volumes:
   readers-data:
   lending-data:
   users-data:
+  books-query-data:
+  authors-query-data:
+  genres-query-data:
+  readers-query-data:
+  lending-query-data:
+  users-query-data:

@@ -8,8 +8,9 @@ import java.util.ArrayList;
 @Configuration @Profile("domains") @EnableScheduling
 public class DomainMessaging {
     public static final String EXCHANGE = "LMS.events";
+    public static final String SNAPSHOTS = "LMS.snapshots";
     @Bean
-    public Declarables domainTopology() {
+    public Declarables domainTopology(DomainContext context) {
         var declarations = new ArrayList<Declarable>();
         var exchange = new TopicExchange(EXCHANGE);
         var dead = new DirectExchange("LMS.dead");
@@ -23,6 +24,21 @@ public class DomainMessaging {
             for (String owner : DomainContext.SERVICES) {
                 if (!owner.equals(service)) declarations.add(BindingBuilder.bind(queue).to(exchange).with(owner + ".#"));
             }
+        }
+        // A new Q asks here for the history of each service. The Q repeats the request, so an old one can expire.
+        var snapshots = new DirectExchange(SNAPSHOTS);
+        declarations.add(snapshots);
+        for (String service : DomainContext.SERVICES) {
+            var requests = QueueBuilder.durable("lms." + service + ".snapshots.v1").withArgument("x-message-ttl", 15000).build();
+            declarations.add(requests);
+            declarations.add(BindingBuilder.bind(requests).to(snapshots).with(service));
+        }
+        // Each Q has its own queue with the events of all services, also the ones of its own C.
+        if (context.query()) {
+            var queue = QueueBuilder.durable(context.eventsQueue())
+                    .deadLetterExchange(dead.getName()).deadLetterRoutingKey(context.name()).build();
+            declarations.add(queue);
+            for (String owner : DomainContext.SERVICES) declarations.add(BindingBuilder.bind(queue).to(exchange).with(owner + ".#"));
         }
         var accounts = new DirectExchange("LMS.accounts");
         var commandQueue = QueueBuilder.durable("lms.users.accounts.v1")

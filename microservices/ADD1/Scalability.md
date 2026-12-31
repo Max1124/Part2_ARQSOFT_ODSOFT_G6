@@ -52,8 +52,8 @@ Most requests are reads, so it is enough that reads scale. It also works with H2
 | ID | Design decision | Rationale | State |
 |---|---|---|---|
 | SCAL-01 | The C of each service uses one H2 server, only for that service. | Two C can work at the same time, for example during an update. | Missing |
-| SCAL-02 | Each Q instance has its own H2 and its own queue. It starts from a snapshot of C. | Every Q receives every event. | Missing |
-| SCAL-03 | Only C has scheduled work, and one instance does it at a time. | A reader receives each notification once. | Missing |
+| SCAL-02 | Each Q instance has its own H2 and its own queue. It starts from a snapshot of C. | Every Q receives every event. | Exists, with one Q for each service |
+| SCAL-03 | Only C has scheduled work, and one instance does it at a time. | A reader receives each notification once. | Partial: Q does not notify. The lock between two C is missing. |
 
 | Part | Normal operation | Can grow |
 |---|---|---|

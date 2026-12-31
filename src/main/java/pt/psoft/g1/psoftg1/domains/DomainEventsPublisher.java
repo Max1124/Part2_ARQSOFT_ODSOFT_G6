@@ -12,13 +12,13 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-@Service @Profile("domains")
+@Service @Profile("domains") @CommandSide
 public class DomainEventsPublisher {
     private static final Logger LOG = LoggerFactory.getLogger(DomainEventsPublisher.class);
     private final RabbitTemplate rabbit;
     private final DomainOutboxRepository outbox;
     public DomainEventsPublisher(RabbitTemplate rabbit, DomainOutboxRepository outbox) { this.rabbit = rabbit; this.outbox = outbox; }
-    @Scheduled(fixedDelay = 1000, initialDelay = 5000) @Transactional
+    @Scheduled(fixedDelayString = "${lms.events.publish-ms:250}", initialDelay = 5000) @Transactional
     public void publish() {
         for (var entry : outbox.findTop50ByPublishedFalseOrderByRevisionAsc()) {
             try {

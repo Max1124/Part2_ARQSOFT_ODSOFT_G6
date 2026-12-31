@@ -7,8 +7,9 @@ import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
+import pt.psoft.g1.psoftg1.domains.CommandSide;
 
-@Service @Profile("domains & (lending | books | readers)")
+@Service @Profile("domains & (lending | books | readers)") @CommandSide
 public class SagaReceiver {
     private final ObjectMapper json;
     private final List<SagaParticipant> participants;

@@ -80,7 +80,8 @@ public class NotificationChannelsConfig {
     // Use an Intermediary). The value "-" disables the check; a malformed expression stops startup.
     @Bean
     public SchedulingConfigurer notificationCheckSchedule(LendingService lendingService, Environment env) {
-        final String cron = required(env, "notification.check.cron");
+        // Only the Command of Lending notifies; with a Query too, each reader would receive every message twice.
+        final String cron = "query".equals(env.getProperty("domain.role")) ? "-" : required(env, "notification.check.cron");
         return registrar -> registrar.addCronTask(lendingService::checkDueAndOverdueLendings, cron);
     }
 
