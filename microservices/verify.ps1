@@ -1,4 +1,6 @@
-param([switch]$OnlyNotifications, [switch]$OnlyConsolidation)
+# CmdletBinding refuses an unknown option, instead of ignoring it and running everything.
+[CmdletBinding()]
+param([switch]$OnlyNotifications, [switch]$OnlyConsolidation, [switch]$OnlyClosure)
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
 $services = @('books', 'authors', 'genres', 'readers', 'lending', 'users')
@@ -38,6 +40,17 @@ function Test-Consolidation {
     }
     Invoke-Scenario 'consolidation-undone'
 }
+# P2-FR2: closes a membership, and then repeats it with UsersC stopped, so the block of Lending must be undone.
+function Test-Closure {
+    Invoke-Scenario 'closure'
+    try {
+        Invoke-Compose -Arguments @('stop', 'users-c')
+        Invoke-Scenario 'closure-stopped'
+    } finally {
+        Invoke-Compose -Arguments @('up', '-d', '--no-build', '--wait', '--wait-timeout', '240', 'users-c')
+    }
+    Invoke-Scenario 'closure-undone'
+}
 Invoke-Compose -Arguments @('build')
 Invoke-Compose -Arguments @('up', '-d', '--no-build', '--remove-orphans', '--wait', '--wait-timeout', '600')
 if ($OnlyNotifications) {
@@ -48,6 +61,11 @@ if ($OnlyNotifications) {
 if ($OnlyConsolidation) {
     Test-Consolidation
     Write-Host 'CONSOLIDATION CHECKS PASSED'
+    return
+}
+if ($OnlyClosure) {
+    Test-Closure
+    Write-Host 'CLOSURE CHECKS PASSED'
     return
 }
 # Verify that each process has a different persistent data volume, also C and Q of the same service.
@@ -85,10 +103,11 @@ Invoke-Scenario 'query-rebuilt'
 Test-Stopped 'rabbitmq' 'broker-offline' 'broker-recovered'
 Invoke-Scenario 'lost-copy'
 Test-Consolidation
+Test-Closure
 Invoke-Scenario 'replay'
 Invoke-Scenario 'contracts'
 Invoke-Scenario 'race'
 Invoke-Compose -Arguments (@('up', '-d', '--no-build', '--force-recreate', '--wait', '--wait-timeout', '600') + $instances)
 Invoke-Scenario 'persistence'
 Test-Notifications
-Write-Host 'ALL DOMAIN CHECKS PASSED, including Command and Query, ownership, ISBN, account creation, loan, renewal, return, lost copy, genre consolidation, recovery, replay, persistence and notifications.'
+Write-Host 'ALL DOMAIN CHECKS PASSED, including Command and Query, ownership, ISBN, account creation, loan, renewal, return, lost copy, genre consolidation, membership closure, recovery, replay, persistence and notifications.'

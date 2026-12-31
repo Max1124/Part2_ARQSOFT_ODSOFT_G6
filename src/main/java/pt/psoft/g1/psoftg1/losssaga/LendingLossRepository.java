@@ -8,4 +8,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface LendingLossRepository extends JpaRepository<LendingLoss, String> {
     Optional<LendingLoss> findFirstByLendingNumberOrderByRequestedAtDesc(String lendingNumber);
     List<LendingLoss> findByStatusAndDeadlineBefore(LossStatus status, Instant now);
+    boolean existsByReaderNumberAndStatus(String readerNumber, LossStatus status);
 }

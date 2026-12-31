@@ -425,6 +425,22 @@
         "header": [],
         "url": "{{baseUrl}}/api/genres/Sci-Fi/consolidation"
       }
+    },
+    {
+      "name": "18 Fechar a inscrição do leitor (Readers → Lending e Users/Auth)",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": "{{baseUrl}}/api/readers/{{readerNumber}}/closure"
+      }
+    },
+    {
+      "name": "19 Ver o estado do fecho (Readers)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/readers/{{readerNumber}}/closure"
+      }
     }
   ]
 }

@@ -47,7 +47,7 @@ services:
       BIBLIOGRAPHIC_SOURCES: ${BIBLIOGRAPHIC_SOURCES:-google-books,open-library}
       BIBLIOGRAPHIC_TIMEOUT_MS: ${BIBLIOGRAPHIC_TIMEOUT_MS:-10000}
       GOOGLE_BOOKS_API_KEY: ${GOOGLE_BOOKS_API_KEY:-}
-    ports: ['127.0.0.1:8081:8080']
+    ports: ['127.0.0.1:${BOOKS_PORT:-8081}:8080']
     volumes: [books-data:/data]
   books-q:
     <<: *domain

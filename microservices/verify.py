@@ -134,6 +134,27 @@ def consolidation_status(source):
     return state
 
 
+def member(prefix):
+    email = prefix + '-' + uuid.uuid4().hex[:8] + '@example.com'
+    status, _, reader = form('POST', '/api/readers', {'username': email, 'password': 'ReaderLocal!123', 'fullName': 'Closing Reader',
+        'birthDate': '2000-01-01', 'phoneNumber': '912345678', 'gdpr': 'true', 'marketing': 'false', 'thirdParty': 'false'}, token='')
+    check(status == 201, 'Reader created: ' + prefix)
+    eventually(drained, 'The reader reaches every service')
+    return email, reader['readerNumber']
+
+
+def close_membership(number, token=None):
+    return call('POST', '/api/readers/' + number + '/closure', token=token)
+
+
+def closure_status(number):
+    return call('GET', '/api/readers/' + number + '/closure')[2]['status']
+
+
+def lend(isbn, number):
+    return call('POST', '/api/lendings', {'isbn': isbn, 'readerNumber': number})
+
+
 def two_genres():
     suffix = uuid.uuid4().hex[:6]
     source, target = 'Sci-Fi ' + suffix, 'Ficção Científica ' + suffix
@@ -194,10 +215,12 @@ def new_isbn():
     return prefix + str(checksum)
 
 
-TOKEN = login()
 mode = os.getenv('VERIFY_MODE', 'full')
+# With UsersC stopped there is no login, so this scenario uses the token that the previous one saved.
+TOKEN = json.loads(STATE.read_text())['closure']['token'] if mode == 'closure-stopped' else login()
 if mode != 'full':
-    state = json.loads(STATE.read_text()) if mode != 'notifications' else {}
+    # The first scenario of the closure creates its own data, so it can run without the full one.
+    state = json.loads(STATE.read_text()) if mode != 'notifications' and (mode != 'closure' or STATE.exists()) else {}
     if mode == 'query-offline':
         status, headers, _ = call('GET', '/api/books/' + state['isbn'])
         check(status == 200 and answered_by(headers) == 'books-c', 'With BooksQ stopped, BooksC answers the reads')
@@ -333,6 +356,49 @@ if mode != 'full':
         eventually(drained, 'The new book reaches Genres')
         status, _, result = consolidate(source, target)
         check(status == 200 and result['booksReclassified'] == 2 and result['readersUpdated'] == 1, 'A new attempt completes')
+    elif mode == 'closure':
+        status, isbn = new_book('Computers', 'Book of a closing reader')
+        check(status == 201, 'Book created for the closure')
+        email, number = member('closure')
+        reader_token = login(email, 'ReaderLocal!123')
+        check(close_membership(number, reader_token)[0] == 403, 'A reader cannot close a membership')
+        check(close_membership('1999/999999')[0] == 404, 'Unknown reader: 404')
+        status, _, loan = lend(isbn, number)
+        check(status == 201, 'Loan created for the reader')
+        status, _, _ = close_membership(number)
+        check(status == 409 and closure_status(number) == 'UNDONE', 'With an active loan, the closure is refused')
+        login(email, 'ReaderLocal!123')
+        eventually(drained, 'The loan reaches LendingQ')
+        path = '/api/lendings/' + loan['lendingNumber']
+        _, headers, _ = call('GET', path, token=reader_token)
+        status, _, _ = call('PATCH', path, {'commentary': 'Returned before leaving.'}, {'If-Match': headers['ETag']}, token=reader_token)
+        check(status == 200, 'The reader returns the book')
+        status, headers, result = close_membership(number)
+        check(status == 200 and answered_by(headers) == 'readers-c' and result['status'] == 'COMPLETED', 'One request closes the membership')
+        status, _, _ = call('POST', '/api/public/login', {'username': email, 'password': 'ReaderLocal!123'}, token='')
+        check(status == 401, 'The account is disabled')
+        check(lend(isbn, number)[0] == 403, 'New loans are refused')
+        check(close_membership(number)[0] == 409, 'A closed membership cannot be closed again')
+        eventually(drained, 'The closure reaches every service')
+        status, _, kept = call('GET', path)
+        check(status == 200 and kept['returnedDate'] is not None, 'The loan history is preserved')
+        same_answers('readers', ['/api/readers?name=Closing'])
+        email, number = member('returned')
+        state['closure'] = {'token': TOKEN, 'isbn': isbn, 'email': email, 'number': number}
+        STATE.write_text(json.dumps(state))
+    elif mode == 'closure-stopped':
+        isbn, number = state['closure']['isbn'], state['closure']['number']
+        status, _, result = close_membership(number)
+        check(status == 202 and result['status'] == 'RUNNING', 'With UsersC stopped, the answer is 202 and the process continues')
+        check(lend(isbn, number)[0] == 403, 'LendingC already blocked the reader')
+        check(close_membership(number)[0] == 409, 'A second closure is refused')
+        eventually(lambda: lend(isbn, number)[0] == 201, 'After the time limit, LendingC accepts loans of the reader again')
+        check(closure_status(number) == 'UNDOING', 'The process waits for UsersC to confirm')
+    elif mode == 'closure-undone':
+        number = state['closure']['number']
+        eventually(lambda: closure_status(number) == 'UNDONE', 'After UsersC returns, the process ends undone')
+        login(state['closure']['email'], 'ReaderLocal!123')
+        check(close_membership(number)[0] == 409, 'A new attempt is refused because of the new loan')
     elif mode == 'lost-copy':
         suffix = uuid.uuid4().hex[:8]
         email, password = 'loss-' + suffix + '@example.com', 'ReaderLocal!123'

@@ -153,6 +153,9 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/readers/{year}/{seq}").hasRole(Role.LIBRARIAN)
                 // A reader chooses their own notification channels (US8).
                 .requestMatchers(HttpMethod.PUT, "/api/readers/notification-channels").hasRole(Role.READER)
+                // Closing a membership (P2-FR2): the librarian asks for it and follows its state.
+                .requestMatchers(HttpMethod.POST, "/api/readers/{year}/{seq}/closure").hasRole(Role.LIBRARIAN)
+                .requestMatchers(HttpMethod.GET, "/api/readers/{year}/{seq}/closure").hasRole(Role.LIBRARIAN)
                 //end readers
                 //genres
                 .requestMatchers(HttpMethod.GET, "/api/genres").hasRole(Role.LIBRARIAN)

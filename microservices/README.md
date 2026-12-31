@@ -30,7 +30,7 @@ Cada serviço são dois processos do mesmo programa, com bases de dados diferent
 - O papel vem de `LMS_ROLE` (`command` ou `query`). Sem ele o processo não arranca. No código, `@CommandSide` marca o que só existe em C e `@QuerySide` o que só existe em Q.
 - O header `X-LMS-Instance` da resposta diz quem respondeu, por exemplo `authors-q1`.
 
-**Exceções.** Vão sempre para o C as pesquisas com `POST`, `GET /api/bibliographic/...`, as fotografias (os ficheiros só existem em C) e `GET /api/lendings/.../loss`.
+**Exceções.** Vão sempre para o C as pesquisas com `POST`, `GET /api/bibliographic/...`, as fotografias (os ficheiros só existem em C), `GET /api/lendings/.../loss` e `GET /api/readers/.../closure`.
 
 **Quando o Q falha.** Se o Q não responde, ainda está a receber os dados ou não encontra um registo muito recente, o gateway pergunta ao C.
 
@@ -168,6 +168,32 @@ POST /api/genres/Sci-Fi/consolidation
 ```powershell
 powershell -ExecutionPolicy Bypass -File microservices/verify.ps1 -OnlyConsolidation
 ```
+
+## Fechar a inscrição de um leitor (P2-FR2)
+
+Um só pedido do bibliotecário, sem corpo.
+
+```
+POST /api/readers/2026/1/closure
+```
+
+| Resposta | Quando |
+|---|---|
+| `200` | Acabou. O leitor não pode ter novos empréstimos nem fazer login |
+| `202` | Demora mais de 10 segundos. Continua sozinho, e o `GET` no mesmo endereço diz o estado |
+| `404` | O leitor não existe |
+| `409` | O leitor tem empréstimos ativos, a inscrição já está fechada ou a ser fechada, ou o processo falhou e foi desfeito |
+
+`ReadersC` coordena: manda `BlockReader` a `LendingC`, que na mesma transação confirma que não há empréstimos ativos e bloqueia novos, e depois `DisableAccount` a `UsersC`. Se algo falhar, a conta volta a ficar ativa e o bloqueio é retirado. O perfil e o historial de empréstimos ficam como estavam.
+
+- Se houver uma cópia perdida do leitor ainda a ser comunicada, `LendingC` espera pelo fim desse processo, porque o empréstimo pode voltar a ficar ativo.
+- Um token já emitido funciona até expirar.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File microservices/verify.ps1 -OnlyClosure
+```
+
+Se a porta 8081 estiver ocupada (por exemplo, pelo Jenkins), define outra antes: `$env:BOOKS_PORT = '18081'`.
 
 ## Notificações
 
