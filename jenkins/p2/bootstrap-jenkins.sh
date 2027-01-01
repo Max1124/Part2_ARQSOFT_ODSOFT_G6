@@ -50,7 +50,7 @@ jcli() { java -jar "$cli" -s "$JENKINS_URL" -http -auth "$JENKINS_USER:$JENKINS_
 echo "Plugins"
 missing=""
 installed="$(jcli list-plugins | awk '{print $1}')"
-for plugin in workflow-aggregator git junit htmlpublisher credentials-binding; do
+for plugin in workflow-aggregator git github junit htmlpublisher credentials-binding; do
   echo "$installed" | grep -qx "$plugin" || missing="$missing $plugin"
 done
 if [ -n "$missing" ]; then
@@ -79,7 +79,7 @@ for spec in "lms2-librarian:demo@example.com:$LIBRARIAN_PASSWORD" "lms2-admin:ad
   fi
 done
 
-job() { # script path
+job() { # script path, triggers (XML)
   cat <<EOF
 <flow-definition plugin="workflow-job">
   <description>Project 2 ($1). Created by jenkins/p2/bootstrap-jenkins.sh; change it there, not in the UI.</description>
@@ -96,17 +96,19 @@ job() { # script path
     <scriptPath>$1</scriptPath>
     <lightweight>true</lightweight>
   </definition>
-  <triggers/>
+  <triggers>${2:-}</triggers>
   <disabled>false</disabled>
 </flow-definition>
 EOF
 }
 echo "Jobs"
 for name in ci cd release; do
+  trigger=""   # only CI starts by itself, on a push to GitHub (webhook); CD and release are started by hand
+  [ "$name" = ci ] && trigger='<com.cloudbees.jenkins.GitHubPushTrigger plugin="github"><spec></spec></com.cloudbees.jenkins.GitHubPushTrigger>'
   if jcli get-job "lms2-$name" >/dev/null 2>&1; then
-    job "jenkins/p2/Jenkinsfile.$name" | jcli update-job "lms2-$name"
+    job "jenkins/p2/Jenkinsfile.$name" "$trigger" | jcli update-job "lms2-$name"
   else
-    job "jenkins/p2/Jenkinsfile.$name" | jcli create-job "lms2-$name"
+    job "jenkins/p2/Jenkinsfile.$name" "$trigger" | jcli create-job "lms2-$name"
   fi
 done
 echo "Jobs lms2-ci, lms2-cd and lms2-release are ready at $JENKINS_URL"
