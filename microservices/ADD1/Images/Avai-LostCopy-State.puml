@@ -1,0 +1,16 @@
+@startuml
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam defaultFontSize 12
+skinparam ArrowColor black
+skinparam stateBackgroundColor #7DD0F5
+title State of one lost-copy report in LendingC (ProcessInstance)
+[*] --> RUNNING : POST /loss\n(rules checked)
+RUNNING --> FINISHING : MarkCopyLost and\nBlockReader done
+FINISHING --> COMPLETED : loan closed as lost,\nloss and block saved
+RUNNING --> UNDOING : a step refused\nor timeout
+UNDOING --> UNDONE : every done step undone
+COMPLETED --> [*]
+UNDONE --> [*] : a new report gets a new processId
+note right of COMPLETED : Repeated replies are ignored.\nAfter a restart continueAll resumes the process.
+@enduml

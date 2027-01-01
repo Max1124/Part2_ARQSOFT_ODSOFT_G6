@@ -1,0 +1,21 @@
+@startuml
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam defaultFontSize 12
+skinparam ArrowColor black
+skinparam participantBackgroundColor #7DD0F5
+skinparam databaseBackgroundColor #7DD0F5
+title Report a lost copy (as-is, Project 1 monolith)
+actor Librarian
+participant "LMS monolith" as M
+database "One H2 database" as DB
+Librarian -> M : PATCH /api/lendings/{year}/{seq} (return, commentary "lost")
+M -> DB : set returnedDate, commentary
+M --> Librarian : 200
+note over Librarian, DB
+  There is no lost-copy request. The loan is closed as a normal return, so a fine can be created.
+  The copy is not marked lost and nothing blocks the reader. The librarian would need separate requests,
+  and a failure between them leaves the data half changed.
+  Only one database transaction exists, so it never needed a distributed process.
+end note
+@enduml

@@ -25,7 +25,7 @@ import pt.psoft.g1.psoftg1.genremanagement.model.Genre;
 import pt.psoft.g1.psoftg1.lendingmanagement.model.Lending;
 import pt.psoft.g1.psoftg1.lendingmanagement.repositories.LendingRepository;
 import pt.psoft.g1.psoftg1.lendingmanagement.services.CreateLendingRequest;
-import pt.psoft.g1.psoftg1.losssaga.*;
+import pt.psoft.g1.psoftg1.lostcopy.*;
 import pt.psoft.g1.psoftg1.processes.*;
 import pt.psoft.g1.psoftg1.readermanagement.model.ReaderDetails;
 import pt.psoft.g1.psoftg1.readermanagement.repositories.ReaderRepository;
@@ -39,7 +39,7 @@ class MembershipClosureIT {
     @Autowired private PlatformTransactionManager manager;
     @Autowired private ReaderRepository readers;
     @Autowired private LendingRepository lendings;
-    @Autowired private LendingLossRepository losses;
+    private final LostCopyReport lostCopies = mock(LostCopyReport.class);
     @Autowired private ReaderLendingBlockRepository blocks;
     @Autowired private DisabledAccountRepository disabled;
     @Autowired private ProcessInstanceRepository processes;
@@ -62,7 +62,7 @@ class MembershipClosureIT {
         var engine = new ProcessEngine(context, new TransactionTemplate(manager), processes, publisher, definitions, entities, json,
                 Clock.systemUTC(), 30, 5000, 0);
         closure = new MembershipClosure(engine, context, new TransactionTemplate(manager), readers);
-        block = new BlockReaderStep(lendings, losses, blocks, Clock.systemUTC());
+        block = new BlockReaderStep(lendings, lostCopies, blocks, Clock.systemUTC());
         disable = new DisableAccountStep(entities, disabled,
                 new DomainJournal(new DomainContext("users", "command", "1", db), new DomainSnapshots(db, json, entities), outbox, json));
         var user = Reader.newReader("closing@example.com", "ReaderLocal!123", "Closing Reader");
@@ -133,7 +133,8 @@ class MembershipClosureIT {
         assertTrue(lendings.findByLendingNumber(returned.getLendingNumber()).isPresent());
         var call = mock(JoinPoint.class);
         when(call.getArgs()).thenReturn(new Object[]{new CreateLendingRequest("9782826012092", number)});
-        assertThrows(LendingForbiddenException.class, () -> new LendingBlockAspect(blocks).refuseBlockedReader(call));
+        when(lostCopies.blocked(number)).thenAnswer(answer -> blocks.existsByReaderNumber(number));
+        assertThrows(LendingForbiddenException.class, () -> new LostCopyGuard(lostCopies).refuseBlockedReader(call));
     }
 
     @Test
@@ -142,14 +143,14 @@ class MembershipClosureIT {
         block.apply("p1", data());
         block.undo("p1", data());
         entities.flush();
-        assertEquals(List.of("loss"), blocks.findAll().stream().map(ReaderLendingBlock::getSagaId).toList());
+        assertEquals(List.of("loss"), blocks.findAll().stream().map(ReaderLendingBlock::getProcessId).toList());
     }
 
     @Test
     void lendingWaitsForALostCopyThatIsStillBeingReported() {
-        var loss = losses.save(new LendingLoss("loss", "2026/1", "9782826012092", number, Instant.now(), Instant.now().plusSeconds(30)));
+        when(lostCopies.runningFor(number)).thenReturn(true);
         assertThrows(ProcessStep.NotReady.class, () -> block.apply("p1", data()));
-        loss.copyMarked(); loss.readerBlocked();
+        when(lostCopies.runningFor(number)).thenReturn(false);
         assertEquals(1, block.apply("p1", data()));
     }
 

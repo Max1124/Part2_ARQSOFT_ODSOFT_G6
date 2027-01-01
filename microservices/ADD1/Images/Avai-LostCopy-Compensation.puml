@@ -1,0 +1,35 @@
+@startuml
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam defaultFontSize 12
+skinparam ArrowColor black
+skinparam participantBackgroundColor #7DD0F5
+skinparam databaseBackgroundColor #7DD0F5
+title Report a lost copy (to-be, a step refuses or does not answer)
+actor Librarian
+participant "LendingC\nLostCopyReport + ProcessEngine" as L #FFE08A
+participant RabbitMQ as MQ
+participant BooksC as B
+participant ReadersC as R
+Librarian -> L : POST /api/lendings/{year}/{seq}/loss
+L -> L : rules checked (404 unknown loan, 409 not active\nor already reported), process RUNNING saved
+L -> MQ : MarkCopyLost
+MQ -> B : MarkCopyLost
+B -> MQ : reply done (copy recorded)
+L -> MQ : BlockReader
+alt ReadersC refuses (reader not found)
+  MQ -> R : BlockReader
+  R -> MQ : reply refused
+  MQ -> L : reply refused
+else No reply before lms.saga.timeout-seconds
+  L -> L : continueAll (every 250 ms) finds the process late
+end
+L -> L : process UNDOING, nothing changed in the loan
+L -> MQ : undo MarkCopyLost (resent until answered)
+MQ -> B : undo MarkCopyLost
+B -> B : lost copy removed
+B -> MQ : reply undone
+MQ -> L : process UNDONE
+L --> Librarian : 409 (reason)
+note over B, R : A command that arrives after its undo gets the same answer again\nand changes nothing (StepRecord tombstone).
+@enduml

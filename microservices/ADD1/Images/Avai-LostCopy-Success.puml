@@ -1,0 +1,28 @@
+@startuml
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam defaultFontSize 12
+skinparam ArrowColor black
+skinparam participantBackgroundColor #7DD0F5
+skinparam databaseBackgroundColor #7DD0F5
+title Report a lost copy (to-be, success)
+actor Librarian
+participant "LendingC\nLostCopyReport + ProcessEngine" as L #FFE08A
+participant RabbitMQ as MQ
+participant BooksC as B
+participant ReadersC as R
+Librarian -> L : POST /api/lendings/{year}/{seq}/loss (If-Match)
+L -> L : one transaction under the service lock:\nrules checked, process RUNNING saved\n(from now the loan cannot be returned or renewed)
+L -> MQ : MarkCopyLost (processId, loan, ISBN)
+MQ -> B : MarkCopyLost
+B -> B : one transaction: save the lost copy (once per processId)
+B -> MQ : reply done
+MQ -> L : reply
+L -> MQ : BlockReader (processId, reader)
+MQ -> R : BlockReader
+R -> R : one transaction: block the reader (once per processId)
+R -> MQ : reply done
+MQ -> L : reply
+L -> L : FINISHING: loan closed as lost, loss and block saved\nprocess COMPLETED
+L --> Librarian : 200 with processId (202 if still running after the wait limit)
+@enduml

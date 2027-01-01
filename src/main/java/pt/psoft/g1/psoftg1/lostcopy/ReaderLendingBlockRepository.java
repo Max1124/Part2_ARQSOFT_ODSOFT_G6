@@ -1,4 +1,4 @@
-package pt.psoft.g1.psoftg1.losssaga;
+package pt.psoft.g1.psoftg1.lostcopy;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 

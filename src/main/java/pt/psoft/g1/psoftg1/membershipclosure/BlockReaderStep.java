@@ -6,7 +6,9 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 import pt.psoft.g1.psoftg1.domains.CommandSide;
 import pt.psoft.g1.psoftg1.lendingmanagement.repositories.LendingRepository;
-import pt.psoft.g1.psoftg1.losssaga.*;
+import pt.psoft.g1.psoftg1.lostcopy.LostCopyReport;
+import pt.psoft.g1.psoftg1.lostcopy.ReaderLendingBlock;
+import pt.psoft.g1.psoftg1.lostcopy.ReaderLendingBlockRepository;
 import pt.psoft.g1.psoftg1.processes.ProcessStep;
 
 /**
@@ -17,11 +19,11 @@ import pt.psoft.g1.psoftg1.processes.ProcessStep;
 public class BlockReaderStep implements ProcessStep {
     public static final String COMMAND = "BlockReader";
     private final LendingRepository lendings;
-    private final LendingLossRepository losses;
+    private final LostCopyReport lostCopies;
     private final ReaderLendingBlockRepository blocks;
     private final Clock clock;
-    public BlockReaderStep(LendingRepository lendings, LendingLossRepository losses, ReaderLendingBlockRepository blocks, Clock clock) {
-        this.lendings = lendings; this.losses = losses; this.blocks = blocks; this.clock = clock;
+    public BlockReaderStep(LendingRepository lendings, LostCopyReport lostCopies, ReaderLendingBlockRepository blocks, Clock clock) {
+        this.lendings = lendings; this.lostCopies = lostCopies; this.blocks = blocks; this.clock = clock;
     }
 
     @Override public String command() { return COMMAND; }
@@ -31,7 +33,7 @@ public class BlockReaderStep implements ProcessStep {
         int active = lendings.listOutstandingByReaderNumber(reader).size();
         if (active > 0) throw new Refused("The reader has active loans: " + active);
         // If the report of the lost copy is undone, its loan becomes active again.
-        if (losses.existsByReaderNumberAndStatus(reader, LossStatus.REQUESTED)) throw new NotReady("A lost copy of the reader is still being reported");
+        if (lostCopies.runningFor(reader)) throw new NotReady("A lost copy of the reader is still being reported");
         blocks.save(new ReaderLendingBlock(processId, reader, Instant.now(clock)));
         return 1;
     }

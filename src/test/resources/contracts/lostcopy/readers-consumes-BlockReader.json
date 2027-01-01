@@ -1,0 +1,7 @@
+{
+  "consumer": "readers",
+  "provider": "lending",
+  "command": "BlockReader",
+  "required": ["lendingNumber", "readerNumber"],
+  "example": {"lendingNumber": "2026/1", "isbn": "9782826012092", "readerNumber": "READER-1", "commentary": "water damage"}
+}

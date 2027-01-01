@@ -441,6 +441,60 @@
         "header": [],
         "url": "{{baseUrl}}/api/readers/{{readerNumber}}/closure"
       }
+    },
+    {
+      "name": "20 Reportar exemplar perdido (Lending → Books e Readers)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "If-Match",
+            "value": "{{lendingEtag}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/lendings/{{lendingNumber}}/loss",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"commentary\": \"Copy lost by the reader\"\n}"
+        }
+      }
+    },
+    {
+      "name": "21 Ver o estado do relatório de perda (Lending)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/lendings/{{lendingNumber}}/loss"
+      }
+    },
+    {
+      "name": "22 Ver a exposição do relatório de perda (admin)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/lendings/loss-feature"
+      }
+    },
+    {
+      "name": "23 Definir a exposição do relatório de perda a 100% (admin)",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/lendings/loss-feature",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"percent\": 100\n}"
+        }
+      }
     }
   ]
 }
