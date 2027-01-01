@@ -94,5 +94,11 @@ pipeline {
                 sh "docker build --target users -t part2-lms-users:${TAG} ."
             }
         }
+
+        stage('Deploy to staging') {
+            // CI hands its images to CD; prod still waits for a manual approval in CD
+            when { expression { params.BUILD_IMAGES } }
+            steps { build job: 'lms2-cd', wait: false, parameters: [string(name: 'IMAGE_TAG', value: "${TAG}")] }
+        }
     }
 }
