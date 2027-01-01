@@ -1,8 +1,8 @@
-# ADD1 — Iteration 1: Decomposition
+# ADD — Iteration 1: Decomposition
 
 **In short:** an entity gets a microservice when it can exist alone and has its own rules. This gives six services. Each one is divided into Command (C), which changes data, and Query (Q), which answers `GET`.
 
-Requirements and scenarios: [ADD1.md](ADD1.md).
+Requirements and scenarios: [ADD.md](ADD.md).
 
 ## Step 1 — Review inputs
 
@@ -131,7 +131,7 @@ An arrow that crosses a border means that the service keeps a copy.
 
 ## Step 6 — Views
 
-[N2 logical](Images/ToBe-N2-Logical.png) and [N2 physical](Images/ToBe-N2-Physical.png), explained in [ADD1.md](ADD1.md#to-be-views).
+[N2 logical](Images/ToBe-N2-Logical.png) and [N2 physical](Images/ToBe-N2-Physical.png), explained in [ADD.md](ADD.md#to-be-views).
 
 ## Step 7 — Analysis
 

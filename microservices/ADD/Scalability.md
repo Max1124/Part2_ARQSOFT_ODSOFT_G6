@@ -1,147 +1,84 @@
-# ADD — Scalability
+# ADD — Iteration 3: Scalability
+
+**In short:** C has the original data and each Q has its own copy. To read more, we add a Q. Work that cannot be repeated is done by one instance at a time.
 
 Requirements and scenarios: [ADD.md](ADD.md).
-The decisions apply to all services: Authors, Books, Genres, Readers, Lending and Users/Auth. Each service will have a technical memo with its own details. The first one is the [Authors memo](Technical%20Memos/Authors_Microservice.md).
 
 ## Step 1 — Review inputs
 
-### Requirement
+Driver: QAS3 (adding an instance). Requirements: NFR-2 and NFR-7.
 
-#### All services
+What would happen today with a second instance of a service:
 
-It must be possible to increase the read capacity of any service without changing its code or scaling other services. The driver is SC1. The related requirements are NFR2, NFR3 and NFR8.
+| Problem | Service | Evidence |
+|---|---|---|
+| It could not open the database file. | All | `jdbc:h2:file:/data/...` |
+| With another file, both would create the same loan and reader numbers. | Lending, Readers | The number is the count of the year plus one |
+| Each reader would receive every notification twice. | Lending | Each process schedules the check |
+| Each event would reach only one instance. | All | One queue for each service |
 
-## Step 2 — Establish goals and select inputs to be considered in the iteration
+## Step 2 — Goal
 
-### Roadmap
+Let several instances of C or Q work together, without conflicts or repeated work.
 
-| Iteration | Goal | Drivers / Related requirements | Design concepts to consider |
+## Step 3 — Elements to decompose
+
+Data, queues and scheduled work of each service.
+
+## Step 4 — Design concepts
+
+### Alternatives
+
+Question: which database do C and Q use?
+
+| Alternative | Benefits | Costs / limitations |
+|---|---|---|
+| S1 — C and Q share one database | Always the same data | Reads and changes compete, and a failure stops both |
+| S2 — Each instance has its own database, also each C | Any instance answers anything | Two C would create repeated numbers and conflicts |
+| S3 — One database for the C of a service, and one copy for each Q | No conflicts. Reads scale and do not depend on C. | Changes do not scale. Reads can be some seconds old. |
+
+### Selected alternative — S3
+
+Most requests are reads, so it is enough that reads scale. It also works with H2, because each Q opens its own file.
+
+### Selected tactics
+
+- **Increase Resources (horizontal scaling):** more Q instances (QAS3).
+- **Maintain Multiple Copies of Data:** one database for each Q (QAS3).
+- **Use an Intermediary:** the gateway hides the number of instances from clients.
+
+## Step 5 — Elements and responsibilities
+
+| ID | Design decision | Rationale | State |
 |---|---|---|---|
-| Iteration 1 — All services | Increase the read capacity by adding query instances. | SC1. Related: NFR2, NFR3, NFR8. | CQRS, instances without local state, load balancing |
+| SCAL-01 | The C of each service uses one H2 server, only for that service. | Two C can work at the same time, for example during an update. | Missing |
+| SCAL-02 | Each Q instance has its own H2 and its own queue. It starts from a snapshot of C. | Every Q receives every event. | Exists, with one Q for each service |
+| SCAL-03 | Only C has scheduled work, and one instance does it at a time. | A reader receives each notification once. | Partial: Q does not notify. The lock between two C is missing. |
 
-### Iteration 1
-
-#### All services
-
-The goal is to add a second query instance that shares the reads. The command instance is not scaled because most requests are reads.
-
-### Iteration 2
-
-### Iteration 3
-
-## Step 3 — Choose one or more elements of the system to decompose
-
-### Elements to decompose
-
-#### All services
-
-- **Query instance:** must not keep data that belongs to only one instance.
-- **Query database:** is shared by all query instances.
-- **Event queue:** must not deliver the same message to two instances.
-- **Gateway route:** must share the reads between the instances.
-
-## Step 4 — Choose one or more design concepts that satisfy the inputs of the iteration
-
-### Design alternatives
-
-#### All services
-
-Question: how should the read capacity of a service grow?
-
-| Alternative | Organization | Benefits | Costs / limitations |
-|---|---|---|---|
-| A — A larger instance | The same instance receives more CPU and memory. | It needs no changes to the design. | It needs a restart, and one computer has a limit. |
-| B — More complete instances of the service | Each new instance handles reads and changes. | There is only one type of instance. | It also adds resources to changes, which do not need them. |
-| C — More query instances | Only the read side grows. | Resources go only where they are needed. | The query database is shared and can become the limit. |
-
-### Selected alternative
-
-#### All services
-
-Alternative C was selected. Most requests are reads, so this uses the hardware where it has the most effect.
-
-#### Selected tactics
-
-##### All services
-
-| Tactic | Use in each service | Drivers |
+| Part | Normal operation | Can grow |
 |---|---|---|
-| Maintain multiple copies of computations | Two query instances answer the same reads. | SC1 |
-| Use an intermediary | The gateway shares the reads and hides the number of instances. | SC1 |
-| Increase resources | Each instance has its own CPU and memory limits. | SC1 |
+| Q of each service | 1 | Yes, by adding copies |
+| C of each service | 1 | A second one is possible, but changes still happen one at a time. It helps login, which only reads. |
 
-## Step 5 — Instantiate architectural elements, allocate responsibilities, and define interfaces
+### Technical memo
 
-### Tactics and design decisions
+[Instances and data](Technical%20Memos/Scalability/InstancesAndData.md): how a new Q gets its data, and why H2 is enough.
 
-#### All services
+## Step 6 — Views
 
-| ID | Design decision | Rationale |
-|---|---|---|
-| MS-02 | Reads and changes will use different instances. | Reads can grow alone. |
-| MS-03 | All query instances will use the same MongoDB database of the service. Authors, Books and Readers will also share a photo volume between their own instances. | A new instance does not need to copy data. |
-| MS-09 | All query instances will read from the same queue. | Each message is handled by one instance. |
+![Instances and data](Images/Scal-WritersShareReadersCopy.png)
 
-### Constraints
+## Step 7 — Analysis
 
-#### All services
+| Partially addressed | Addressed in the design |
+|---|---|
+| Changes do not scale | QAS3 |
 
-| ID | Constraint | Origin |
-|---|---|---|
-| CON-SC-1 | A query instance does not keep sessions or data in its own memory that other instances need. | SC1 |
-| CON-SC-2 | Client URLs stay the same for any number of instances. | NFR4 |
-| CON-SC-3 | An older event never replaces newer data, even when two instances receive events. | SC1 |
+- **Trade-off:** no conflicts, but the changes of a service depend on one database.
+- **Risk:** the project does not use H2 in server mode yet. It is the first thing to test.
+- **Risk:** more instances do not help when the 2 CPUs are full.
+- **Verification:** E1, and create two loans at the same time in two LendingC. No results yet.
 
-### Responsibility assignment rationale
+## Step 8 — Next
 
-#### All services
-
-| Element | Responsibility | Related drivers |
-|---|---|---|
-| Gateway | Share the reads between the query instances. | SC1 |
-| Query instance | Answer any read, independently of the instance that answered before. | SC1 |
-| Query database | Serve all query instances of the service. | SC1 |
-
-### Connection of elements — Interface contracts
-
-#### All services
-
-| Boundary | Input | Output / obligation |
-|---|---|---|
-| Gateway | A read request to the URL of the service | Any query instance can answer it. |
-| Event queue | An event | One query instance updates the shared data. |
-
-### Technical Memos
-
-- [Authors microservice](Technical%20Memos/Authors_Microservice.md)
-
-## Step 6 — Sketch views and record decisions
-
-## Step 7 — Perform analysis of current design and review iteration goal and design objectives
-
-### Design Kanban
-
-| Not addressed | Partially addressed | Addressed in the design |
-|---|---|---|
-|  |  | SC1: a second query instance can share the reads without code changes. |
-
-### Analysis — Iteration 1
-
-#### All services
-
-- **Goal:** the read capacity can grow without scaling the changes or other services.
-- **Trade-off:** adding query instances is simple, but does not increase the capacity for changes.
-- **Limit:** all query instances share one database.
-- **Limit:** a photo volume belongs to one computer. Instances on different computers will need network storage.
-- **Risk:** a second instance does not help if all CPUs of the computer are already in use.
-- **Verification:** the checks in the technical memo of each service will be run after the implementation.
-
-### Analysis — Iteration 2
-
-### Analysis — Iteration 3
-
-## Step 8 — Refine as necessary
-
-### All services
-
-- Confirm the 50% growth of SC1 with tests.
+Agree on the database with the group. Continue with [Elasticity](Elasticity.md).

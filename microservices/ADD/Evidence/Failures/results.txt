@@ -1,0 +1,116 @@
+Stopped: books-q, for 62 seconds, on 2027-01-01 18:58
+phase    | kind   | service  | answered  | slowest  | who answered {other status: count}
+before   | read   | books    |   56/56   |   0.02 s | books-q1 56 
+before   | read   | authors  |   56/56   |   0.02 s | authors-q1 56 
+before   | read   | genres   |   56/56   |   0.02 s | genres-q1 56 
+before   | read   | readers  |   56/56   |   0.02 s | readers-q1 56 
+before   | read   | lending  |   56/56   |   0.02 s | lending-q1 56 
+before   | change | books    |   15/15   |   0.03 s | books-c 15 
+before   | change | authors  |   15/15   |   0.03 s | authors-c 15 
+stopped  | read   | books    |  234/236  |   0.04 s | books-c 234, books-q1 2 {403: 2}
+stopped  | read   | authors  |  236/236  |   0.03 s | authors-q1 236 
+stopped  | read   | genres   |  236/236  |   0.02 s | genres-q1 236 
+stopped  | read   | readers  |  236/236  |   0.07 s | readers-q1 236 
+stopped  | read   | lending  |  234/234  |   0.02 s | lending-q1 234 
+stopped  | change | books    |   62/62   |   0.03 s | books-c 62 
+stopped  | change | authors  |   62/62   |   0.05 s | authors-c 62 
+after    | read   | books    |  278/278  |   0.24 s | books-q1 226, books-c 52 
+after    | read   | authors  |  278/278  |   0.07 s | authors-q1 278 
+after    | read   | genres   |  278/278  |   0.03 s | genres-q1 278 
+after    | read   | readers  |  278/278  |   0.04 s | readers-q1 278 
+after    | read   | lending  |  280/280  |   0.03 s | lending-q1 280 
+after    | change | books    |   75/75   |   0.03 s | books-c 75 
+after    | change | authors  |   74/74   |   0.04 s | authors-c 74 
+All reads: 2848 of 2850 answered (99.93%)
+Changes of books: accepted 0 s after the start command
+Changes of authors: accepted 0 s after the start command
+books: 152 changes confirmed, 152 saved (read from books-q1)
+authors: 151 changes confirmed, 151 saved (read from authors-q1)
+
+Stopped: books-c, for 63 seconds, on 2027-01-01 19:01
+phase    | kind   | service  | answered  | slowest  | who answered {other status: count}
+before   | read   | books    |   58/58   |   0.02 s | books-q1 58 
+before   | read   | authors  |   58/58   |   0.02 s | authors-q1 58 
+before   | read   | genres   |   56/56   |   0.02 s | genres-q1 56 
+before   | read   | readers  |   56/56   |   0.04 s | readers-q1 56 
+before   | read   | lending  |   56/56   |   0.02 s | lending-q1 56 
+before   | change | books    |   15/15   |   0.02 s | books-c 15 
+before   | change | authors  |   15/15   |   0.02 s | authors-c 15 
+stopped  | read   | books    |  238/238  |   0.02 s | books-q1 238 
+stopped  | read   | authors  |  238/238  |   0.01 s | authors-q1 238 
+stopped  | read   | genres   |  240/240  |   0.05 s | genres-q1 240 
+stopped  | read   | readers  |  240/240  |   0.02 s | readers-q1 240 
+stopped  | read   | lending  |  238/238  |   0.01 s | lending-q1 238 
+stopped  | change | books    |    0/63   |   0.04 s | gateway 62, books-c 1 {409: 1, 502: 62}
+stopped  | change | authors  |   63/63   |   0.02 s | authors-c 63 
+after    | read   | books    |  284/284  |   0.04 s | books-q1 284 
+after    | read   | authors  |  284/284  |   0.04 s | authors-q1 284 
+after    | read   | genres   |  284/284  |   0.03 s | genres-q1 284 
+after    | read   | readers  |  284/284  |   0.08 s | readers-q1 284 
+after    | read   | lending  |  286/286  |   0.03 s | lending-q1 286 
+after    | change | books    |   64/73   |   0.46 s | books-c 64, gateway 9 {502: 9}
+after    | change | authors  |   74/74   |   0.04 s | authors-c 74 
+All reads: 2900 of 2900 answered (100.00%)
+Changes of books: accepted 9 s after the start command
+Changes of authors: accepted 1 s after the start command
+books: 79 changes confirmed, 79 saved (read from books-q1)
+authors: 152 changes confirmed, 152 saved (read from authors-q1)
+
+Stopped: books-c books-q, for 65 seconds, on 2027-01-01 19:04
+phase    | kind   | service  | answered  | slowest  | who answered {other status: count}
+before   | read   | books    |   58/58   |   0.01 s | books-q1 58 
+before   | read   | authors  |   58/58   |   0.01 s | authors-q1 58 
+before   | read   | genres   |   58/58   |   0.03 s | genres-q1 58 
+before   | read   | readers  |   56/56   |   0.04 s | readers-q1 56 
+before   | read   | lending  |   56/56   |   0.02 s | lending-q1 56 
+before   | change | books    |   15/15   |   0.03 s | books-c 15 
+before   | change | authors  |   15/15   |   0.02 s | authors-c 15 
+stopped  | read   | books    |   11/252  |   0.05 s | gateway 240, books-q1 12 {403: 1, 502: 240}
+stopped  | read   | authors  |  252/252  |   0.01 s | authors-q1 252 
+stopped  | read   | genres   |  252/252  |   0.01 s | genres-q1 252 
+stopped  | read   | readers  |  252/252  |   0.02 s | readers-q1 252 
+stopped  | read   | lending  |  252/252  |   0.01 s | lending-q1 252 
+stopped  | change | books    |    0/65   |   0.10 s | gateway 64, books-c 1 {409: 1, 502: 64}
+stopped  | change | authors  |   65/65   |   0.01 s | authors-c 65 
+after    | read   | books    |  219/279  |   0.81 s | books-q1 203, gateway 60, books-c 16 {502: 60}
+after    | read   | authors  |  279/279  |   0.07 s | authors-q1 279 
+after    | read   | genres   |  279/279  |   0.05 s | genres-q1 279 
+after    | read   | readers  |  281/281  |   0.05 s | readers-q1 281 
+after    | read   | lending  |  281/281  |   0.02 s | lending-q1 281 
+after    | change | books    |   57/73   |   1.05 s | books-c 57, gateway 16 {502: 16}
+after    | change | authors  |   74/74   |   0.03 s | authors-c 74 
+All reads: 2644 of 2945 answered (89.78%)
+Changes of books: accepted 16 s after the start command
+Changes of authors: accepted 0 s after the start command
+books: 72 changes confirmed, 72 saved (read from books-q1)
+authors: 154 changes confirmed, 154 saved (read from authors-q1)
+
+Stopped: rabbitmq, for 66 seconds, on 2027-01-01 19:07
+phase    | kind   | service  | answered  | slowest  | who answered {other status: count}
+before   | read   | books    |   58/58   |   0.04 s | books-q1 58 
+before   | read   | authors  |   58/58   |   0.02 s | authors-q1 58 
+before   | read   | genres   |   56/56   |   0.02 s | genres-q1 56 
+before   | read   | readers  |   56/56   |   0.02 s | readers-q1 56 
+before   | read   | lending  |   56/56   |   0.01 s | lending-q1 56 
+before   | change | books    |   15/15   |   0.05 s | books-c 15 
+before   | change | authors  |   15/15   |   0.01 s | authors-c 15 
+stopped  | read   | books    |  252/252  |   0.02 s | books-q1 252 
+stopped  | read   | authors  |  250/250  |   0.01 s | authors-q1 250 
+stopped  | read   | genres   |  252/252  |   0.01 s | genres-q1 252 
+stopped  | read   | readers  |  252/252  |   0.01 s | readers-q1 252 
+stopped  | read   | lending  |  252/252  |   0.02 s | lending-q1 252 
+stopped  | change | books    |   65/65   |   0.03 s | books-c 65 
+stopped  | change | authors  |   66/66   |   0.01 s | authors-c 66 
+after    | read   | books    |  288/288  |   0.03 s | books-q1 288 
+after    | read   | authors  |  290/290  |   0.07 s | authors-q1 290 
+after    | read   | genres   |  290/290  |   0.11 s | genres-q1 290 
+after    | read   | readers  |  290/290  |   0.09 s | readers-q1 290 
+after    | read   | lending  |  290/290  |   0.02 s | lending-q1 290 
+after    | change | books    |   75/75   |   0.07 s | books-c 75 
+after    | change | authors  |   74/74   |   0.41 s | authors-c 74 
+All reads: 2990 of 2990 answered (100.00%)
+Changes of books: accepted 1 s after the start command
+Changes of authors: accepted 1 s after the start command
+books: 155 changes confirmed, 155 saved (read from books-q1)
+authors: 155 changes confirmed, 155 saved (read from authors-q1)
+

@@ -62,7 +62,5 @@ A failure of C or Q does not stop the reads. Changes of one service can stop for
 
 ## Verification
 
-*Planned, not run yet.*
-
-- E4: stop a Q, a C, a whole service, and RabbitMQ, during reads and changes.
-- E6: deploy a good version, one that never becomes ready, and one that becomes unhealthy.
+- E4, **run** on 2027-01-01: a Q, a C, a whole service and RabbitMQ were stopped during reads and changes. The reads continued, except in a service with C and Q stopped. No confirmed change was lost ([evidence](../../Evidence/Failures/README.md)).
+- E6, *not run yet*: deploy a good version, one that never becomes ready, and one that becomes unhealthy.

@@ -1,0 +1,120 @@
+Scenarios of microservices/verify.ps1 for P2-FR1, P2-FR2 and P2-FR3, on 2027-01-01 19:07
+== consolidation
+PASS Users/Auth issues JWT for demo@example.com
+PASS Genre created: Sci-Fi e6c3ec
+PASS Genre created: Ficção Científica e6c3ec
+PASS The genres reach Books and Readers
+PASS Reader created with the interests Sci-Fi e6c3ec
+PASS Reader created with the interests Sci-Fi e6c3ec, Ficção Científica e6c3ec
+PASS Books and readers reach Genres
+PASS Users/Auth issues JWT for source-44fd7c77@example.com
+PASS A reader cannot consolidate genres
+PASS Unknown source: 404
+PASS Unknown target: 404
+PASS A genre into itself: 400
+INFO Consolidation answered in 0.4 seconds
+PASS One request consolidates the genre
+PASS It changed 2 books and 2 readers
+PASS The state of the consolidation is read from GenresC: COMPLETED
+PASS The state can be read after the source was deleted
+PASS The changes reach every service
+PASS Only the target genre exists
+PASS All the books have the target
+PASS Users/Auth issues JWT for source-44fd7c77@example.com
+PASS The reader has the target only once
+PASS Users/Auth issues JWT for both-cc88bb4d@example.com
+PASS The reader has the target only once
+PASS C and Q give the same answer: /api/genres
+PASS C and Q give the same answer: /api/books/9788548501777
+PASS C and Q give the same answer: /api/books/9784746200436
+PASS Repeating the request: the source does not exist any more
+PASS The target is protected by its new books
+SCENARIO PASSED: consolidation
+== consolidation-prepare
+PASS Users/Auth issues JWT for demo@example.com
+PASS Genre created: Sci-Fi 530b11
+PASS Genre created: Ficção Científica 530b11
+PASS The genres reach Books and Readers
+PASS Reader created with the interests Sci-Fi 530b11
+PASS Books and readers reach Genres
+SCENARIO PASSED: consolidation-prepare
+-- ReadersC stopped
+== consolidation-stopped
+PASS Users/Auth issues JWT for demo@example.com
+PASS With ReadersC stopped, the answer is 202 and the process continues
+PASS BooksC already moved the book
+PASS The closed genre cannot be used in a new book
+PASS A second consolidation is refused
+PASS The genre cannot be renamed during the process
+PASS The target cannot be deleted during the process
+PASS After the time limit, BooksC returns the book to its genre
+PASS The state of the consolidation is read from GenresC: UNDOING
+PASS The process waits for ReadersC to confirm
+SCENARIO PASSED: consolidation-stopped
+-- GenresC restarted in the middle
+== consolidation-undone
+PASS Users/Auth issues JWT for demo@example.com
+PASS The state of the consolidation is read from GenresC: UNDOING
+PASS The state of the consolidation is read from GenresC: UNDOING
+PASS The state of the consolidation is read from GenresC: UNDOING
+PASS The state of the consolidation is read from GenresC: UNDOING
+PASS The state of the consolidation is read from GenresC: UNDONE
+PASS After ReadersC returns and GenresC restarts, the process ends undone
+PASS The changes reach every service
+PASS The book has its original genre
+PASS Users/Auth issues JWT for returned-41aa8b9d@example.com
+PASS The reader has the original interest
+PASS The genre is open again
+PASS The new book reaches Genres
+PASS A new attempt completes
+SCENARIO PASSED: consolidation-undone
+== closure
+PASS Users/Auth issues JWT for demo@example.com
+PASS Book created for the closure
+PASS Reader created: closure
+PASS The reader reaches every service
+PASS Users/Auth issues JWT for closure-b2544a5c@example.com
+PASS A reader cannot close a membership
+PASS Unknown reader: 404
+PASS Loan created for the reader
+PASS With an active loan, the closure is refused
+PASS Users/Auth issues JWT for closure-b2544a5c@example.com
+PASS The loan reaches LendingQ
+PASS The reader returns the book
+PASS One request closes the membership
+PASS The account is disabled
+PASS New loans are refused
+PASS A closed membership cannot be closed again
+PASS The closure reaches every service
+PASS The loan history is preserved
+PASS C and Q give the same answer: /api/readers?name=Closing
+PASS Reader created: returned
+PASS The reader reaches every service
+SCENARIO PASSED: closure
+-- UsersC stopped
+== closure-stopped
+PASS With UsersC stopped, the answer is 202 and the process continues
+PASS LendingC already blocked the reader
+PASS A second closure is refused
+PASS After the time limit, LendingC accepts loans of the reader again
+PASS The process waits for UsersC to confirm
+SCENARIO PASSED: closure-stopped
+-- UsersC started again
+== closure-undone
+PASS Users/Auth issues JWT for demo@example.com
+PASS After UsersC returns, the process ends undone
+PASS Users/Auth issues JWT for returned-a460652c@example.com
+PASS A new attempt is refused because of the new loan
+SCENARIO PASSED: closure-undone
+== lost-copy
+PASS Users/Auth issues JWT for demo@example.com
+PASS Reader created for the lost copy
+PASS The reader reaches Lending
+PASS Loan created for the lost copy
+PASS The loan reaches LendingQ
+PASS Books, Readers and Lending complete the lost copy process
+PASS The state of the process is read from LendingC
+PASS The reader cannot have new loans
+PASS The closed loan reaches LendingQ
+PASS LendingQ shows the loan closed
+SCENARIO PASSED: lost-copy

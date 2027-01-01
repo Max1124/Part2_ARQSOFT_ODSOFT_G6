@@ -1,5 +1,7 @@
 # Part 2 — Books, Authors, Genres, Readers, Lending e Users/Auth
 
+A arquitetura, as decisões e os memos estão no [ADD](ADD/ADD.md).
+
 ## Arranque rápido
 
 Abre Docker Desktop. Na raiz deste projeto, no PowerShell, executa

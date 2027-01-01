@@ -1,6 +1,6 @@
 # Technical Memo — AVAI: P2-FR3 Report a lost copy (as-is, to-be and evidence)
 
-Related iteration: [Availability](../../Availability.md). Uses the orchestrator described in [Processes that change several services](MultiServiceProcesses.md). Driver: QAS6, QAS12. Requirement: P2-FR3 (Student C). Code: `src/main/java/pt/psoft/g1/psoftg1/lostcopy`.
+Related iteration: [Availability](../../Availability.md). Uses the orchestrator described in [Processes that change several services](MultiServiceProcesses.md). Driver: QAS6. Requirement: P2-FR3 (Student C). Code: `src/main/java/pt/psoft/g1/psoftg1/lostcopy`.
 
 ## Issue
 
@@ -89,7 +89,7 @@ No new service and no transaction across databases. The process state is saved, 
 | Engine: retry, timeout, undo, restart | `ProcessEngineIT`, `ProcessCommandsReceiverIT` (team) |
 | Loan closing and reopening | `LendingTest` |
 
-Not run yet: the same process through the gateway with the 14 containers and RabbitMQ (QAS12), and the broker-stopped experiment (E5).
+The process was also run through the gateway with the 12 real processes and RabbitMQ, without failures ([evidence](../../Evidence/Failures/README.md)). Not run yet: a participant or the broker stopped during this process (E5).
 
 ## Pending issues
 

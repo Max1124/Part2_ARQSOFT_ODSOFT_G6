@@ -22,7 +22,7 @@ Remove the calculations that repeat, isolate the login, make the remote requests
 
 ## Factors
 
-- Login, Top 5 books and Top 5 authors use about half of the response time ([baseline](../../ADD1.md#baseline--what-was-measured)).
+- Login, Top 5 books and Top 5 authors use about half of the response time ([baseline](../../ADD.md#baseline--what-was-measured)).
 - The cost of the login is intentional: BCrypt is slow to protect the passwords.
 - No operation can be slower than in the monolith (NFR-9). Most of them take 3 to 15 ms there.
 - A book can never keep a genre that does not exist.
@@ -57,7 +57,7 @@ The work that is removed is the one that costs most. The reports can be 60 secon
 
 ## Verification
 
-*Planned, not run yet. Only the [baseline](../../ADD1.md#baseline--what-was-measured) of the monolith was measured.*
+*Planned, not run yet. Only the [baseline](../../ADD.md#baseline--what-was-measured) of the monolith was measured.*
 
 - E1: the k6 test of the group, before and after, comparing each operation (QAS10). Measure PERF-03 alone, to know its effect.
 - E2: delay Genres and Users/Auth, and measure the other changes.

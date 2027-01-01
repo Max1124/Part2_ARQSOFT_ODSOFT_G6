@@ -1,173 +1,140 @@
-# ADD — Availability
+# ADD — Iteration 5: Availability
+
+**In short:** C and Q of a service fail separately. When Q stops, C answers the reads. When C stops, reads continue. When a service stops, the others continue with their local copies. When a process changes several services, an orchestrator finishes it or undoes it.
 
 Requirements and scenarios: [ADD.md](ADD.md).
-The decisions apply to all services: Authors, Books, Genres, Readers, Lending and Users/Auth. Each service will have a technical memo with its own details. The first one is the [Authors memo](Technical%20Memos/Authors_Microservice.md).
 
 ## Step 1 — Review inputs
 
-### Requirement
+Drivers: QAS5 (something stops), QAS6 (a process fails) and QAS7 (update). Requirements: NFR-1, NFR-7, NFR-8, P2-FR1, P2-FR2 and P2-FR3.
 
-#### All services
+- In the monolith, a failure stops everything.
+- In the current microservices, it stops one service completely, because reads and changes are in the same process.
+- One database transaction can no longer change books, readers and loans together.
 
-Each service must keep working when one of its instances, another service or the broker stops, and when a new version is deployed. The drivers are AV1, AV2, AV3 and AV4. The related requirements are NFR1, NFR4, NFR8 and X-FR1 to X-FR3.
+## Step 2 — Goal
 
-## Step 2 — Establish goals and select inputs to be considered in the iteration
+Keep reading when something stops, recover without help, and never leave a process half done.
 
-### Roadmap
+## Step 3 — Elements to decompose
 
-| Iteration | Goal | Drivers / Related requirements | Design concepts to consider |
+All application services, the gateway, and the three processes of Project 2.
+
+## Step 4 — Design concepts
+
+### Alternatives
+
+Question 1: how is a process that changes several services coordinated?
+
+| Alternative | Benefits | Costs / limitations |
+|---|---|---|
+| T1 — One transaction across the services | Immediate consistency | Blocks all of them. Not simple with H2 and RabbitMQ. |
+| T2 — Saga without an orchestrator | No central element | The rule is divided between services, and the state is hard to know. |
+| T3 — Saga with the orchestrator in the service that receives the request | One place knows the state and the rule | That service has two responsibilities |
+
+Question 2: how is a service updated?
+
+| Alternative | Benefits | Costs / limitations |
+|---|---|---|
+| U1 — Two complete versions (blue/green) | Fast change | Twice the hardware |
+| U2 — The new instance starts before the old one stops | Only one more instance | Two versions work together for some time |
+
+### Selected alternatives — T3 and U2
+
+T3 follows the class guidance and needs no new service. U2 uses less hardware.
+
+### Selected tactics
+
+- **Redundancy of the reads:** Q, and C when Q stops (QAS5).
+- **Restart:** Swarm replaces an instance that stops (QAS5).
+- **Health check and Removal from Service:** only ready instances receive requests (QAS5, QAS7).
+- **Graceful Degradation:** reads continue with local copies (QAS5).
+- **Retry:** saved events are sent again when the broker returns (QAS5).
+- **Rollback:** undo the steps of a saga (QAS6), or return to the previous version (QAS7).
+
+## Step 5 — Elements and responsibilities
+
+### Design decisions
+
+| ID | Design decision | Rationale | State |
 |---|---|---|---|
-| Iteration 1 — All services | Limit the effect of a failure and recover without help. | AV1, AV2, AV3, AV4. Related: NFR1, NFR4, NFR8, X-FR1 to X-FR3. | CQRS, health check, automatic restart, local copies, Outbox, start before stop |
+| AVAI-01 | C and Q run in different processes and receive requests only when ready. If Q stops, the gateway sends the reads to C. | One failure does not stop the reads (QAS5). | Exists |
+| AVAI-02 | Docker Swarm replaces failed instances, starts the new version before it stops the old one, and returns to the previous version if the new one is unhealthy. | Updates without downtime (QAS7). | Missing |
+| AVAI-03 | Services use local copies and save their events. A request that needs a stopped service receives `503` quickly. | A failure stays in one service (QAS5). | Partial: the wait is still 10 seconds |
+| AVAI-04 | Each process is a saga. The service that receives the request orchestrates it and saves its state. | No partial changes (QAS6). | Exists |
+| AVAI-05 | Books has the number of copies of each book. LendingC refuses a loan when all the available copies are lent. | A lost copy becomes unavailable for lending (P2-FR3). | Missing |
 
-### Iteration 1
+### Failure propagation — what happens when something stops
 
-#### All services
+| Stopped | Continues | Refused |
+|---|---|---|
+| **Q** of a service | Everything. C answers the reads. | — |
+| **C** of a service | Reads of that service, and the other services | Changes of that service, until C restarts. In Users/Auth, also login. |
+| Users/Auth, C and Q | Everything for users with a token | Login and new readers |
+| Authors | Books and searches by author name | Requests about authors |
+| Genres | Other reads, loans, and changes that keep the genre | New books, and readers with interests |
+| Readers | Loans of known readers | Requests about readers |
+| Lending | Catalogue and readers | Loans and returns |
+| RabbitMQ | Reads, and changes inside one service | Requests that need another service |
 
-The goal is to keep a failure in one place. AV1 and AV3 come first because a lost instance or a lost event has the greatest effect. AV2 and AV4 complete the iteration.
+### The three processes
 
-### Iteration 2
-
-### Iteration 3
-
-## Step 3 — Choose one or more elements of the system to decompose
-
-### Elements to decompose
-
-#### All services
-
-- **Command instance:** the only one that changes the data of the service.
-- **Query instance:** the only one that answers reads in normal operation.
-- **Outbox publisher:** keeps events while the broker is down.
-- **Event receivers:** update the local copies.
-- **Gateway routes:** send requests only to instances that accept them.
-- **Calls to external providers:** are used by Books (book data), Readers (quotes) and Lending (notifications).
-
-## Step 4 — Choose one or more design concepts that satisfy the inputs of the iteration
-
-### Design alternatives
-
-#### All services
-
-Question: how should the two instances of each service be used?
-
-| Alternative | Organization | Benefits | Costs / limitations |
+| | P2-FR1 — Consolidate a genre | P2-FR2 — Close a membership | P2-FR3 — Report a lost copy |
 |---|---|---|---|
-| A — One instance for everything | One process handles reads and changes. | It uses the least memory. | One failure stops the whole service. |
-| B — Two equal instances | Both handle reads and changes. | One replaces the other after a crash. | Reads and changes cannot grow separately. |
-| C — One command and one query instance | Each instance has its own role. | A failure stops only one role. Each role can grow separately. | One role is not available until its instance restarts. |
+| Orchestrator | GenresC | ReadersC | LendingC |
+| Steps | Books changes A to B, then Readers | Lending checks and blocks, then Users/Auth disables | Books marks the copy, Readers blocks the reader, then the loan is closed |
+| If it fails | Books and interests return to A | Unblock and enable | Remove the mark and the block. The loan stays active. |
 
-### Selected alternative
+The answer is `200` when it is completed, `202` when it is still running, and `409` when it was refused or undone.
 
-#### All services
+### Technical memos
 
-Alternative C was selected. A failure affects only reads or only changes, and the same separation supports performance and scalability. The time to restart is accepted and is limited by AV1.
+- [Instances, failures and updates](Technical%20Memos/Availability/InstancesAndFailures.md): the health checks, the update of a version, and why there are not two C and two Q (AVAI-01 to AVAI-03).
+- [Processes that change several services](Technical%20Memos/Availability/MultiServiceProcesses.md): the three new features, step by step, and how each one is undone (AVAI-04 and AVAI-05).
+- [Report a lost copy](Technical%20Memos/Availability/LostCopySaga.md): P2-FR3 in detail.
 
-#### Selected tactics
+## Step 6 — Views
 
-##### All services
+### Close a membership
 
-| Tactic | Use in each service | Drivers |
-|---|---|---|
-| Monitor | A health check shows if each instance is working. | AV1 |
-| Restart | Docker restarts an instance that stops unexpectedly. | AV1 |
-| Degradation | One role keeps working when the other stops. | AV1 |
-| Maintain multiple copies of data | Queries use local copies and not other services. | AV2 |
-| Retry | Events and connections are tried again after a temporary failure. | AV3 |
-| Transactions | The data and its event are saved together. | AV3 |
-| Software upgrade | The new instance starts before the old one stops. | AV4 |
+![Close a membership](Images/Avai-CloseMembership.png)
 
-## Step 5 — Instantiate architectural elements, allocate responsibilities, and define interfaces
+Lending comes first because it is the one that can refuse.
 
-### Tactics and design decisions
+### Consolidate a genre
 
-#### All services
+![Consolidate a genre](Images/Avai-ConsolidateGenre.png)
 
-| ID | Design decision | Rationale |
-|---|---|---|
-| MS-02 | Each service will have one command instance and one query instance. | A failure stops only one role. |
-| MS-05 | The data and its event will be saved in the same transaction. | No event is lost when the broker is down. |
-| MS-06 | Queries will use only the data and copies of the service itself. | A service does not depend on the others being available. |
-| MS-07 | Docker will restart an instance that stops unexpectedly. Login tokens will be checked inside each service. | Recovery does not need the Administrator, and users who are logged in do not depend on Users/Auth. |
-| MS-08 | A new instance will start before the old one stops. | Clients are not affected by a deployment. |
+### Update of a service
 
-### Constraints
+![Update of a service](Images/Avai-UpdateAndRollback.png)
 
-#### All services
+## Step 7 — Analysis
 
-| ID | Constraint | Origin |
-|---|---|---|
-| CON-AV-1 | Neither instance calls the other. | AV1 |
-| CON-AV-2 | A service does not call other services to answer a request. Processes that change several services use events. | AV2 |
-| CON-AV-3 | Consumers ignore duplicate and old events. | AV3 |
-| CON-AV-4 | Calls to external providers have a time limit, and their failure does not stop the rest of the service. | AV2 |
-| CON-AV-5 | Changes to the databases are compatible with the previous version. | AV4 |
+| Partially addressed | Addressed in the design |
+|---|---|
+| Automatic return to the previous version works only during the update | QAS5, QAS6, QAS7 |
+| P2-FR3: the copy is not unavailable yet (AVAI-05) | |
 
-### Responsibility assignment rationale
+- **Trade-off:** continuity and consistency, but more processes to run and sagas to test.
+- **Limit:** there is one C for each service, so changes stop until it restarts, within 60 seconds. If NFR-7 needs two of each role, SCAL-01 allows it, but the processes change from 12 to 24.
+- **Risk:** the gateway, RabbitMQ, each database and the machine are still single points of failure.
+- **Verification:** E4 and E5 were run on 2027-01-01 ([evidence](Evidence/Failures/README.md)). E6 has no results yet.
 
-#### All services
+### Results of E4 and E5
 
-| Element | Responsibility | Related drivers |
-|---|---|---|
-| Docker | Restart an instance that stops. | AV1 |
-| Gateway | Send requests to instances that accept them. Answer with status 503 when there are none. | AV1, AV4 |
-| Command instance | Save changes and their events. | AV3 |
-| Outbox publisher | Send the events when the broker is available. Reserve each event before sending it. | AV3, AV4 |
-| Query instance | Answer reads from its own data. | AV2 |
+| Stopped for 60 seconds | Reads answered | Changes | Confirmed changes lost |
+|---|---|---|---|
+| BooksQ | 99.93% | All accepted | 0 |
+| BooksC | 100% | Books refused them. Accepted 9 seconds after the start command. | 0 |
+| BooksC and BooksQ | 89.78%. Only the reads of Books failed. | Books refused them. Accepted 16 seconds after the start command. | 0 |
+| RabbitMQ | 100% | All accepted | 0 |
 
-### Connection of elements — Interface contracts
+- **Cause:** C and Q fail separately (AVAI-01), and each service has local copies and saves its events (AVAI-03).
+- **Decision:** C and Q stay in different processes. In the monolith, one restart failed 6.3% of the reads of everything.
+- **Processes:** P2-FR1 and P2-FR2 were undone when a participant stopped, also with a restart of the orchestrator. In P2-FR3 this was not tested with the real processes.
+- **Limits:** one run, few requests, without Docker, and only Books was stopped.
 
-#### All services
+## Step 8 — Next
 
-| Boundary | Input | Output / obligation |
-|---|---|---|
-| Health check | A request from Docker or the gateway | The instance reports if it is ready. |
-| Broker | The broker is down. | Changes are accepted and their events are kept. |
-| Deployment | A new version of one instance | The old instance finishes its requests before it stops. |
-
-The table shows what each service needs from the others. This data will be kept as local copies.
-
-| Service | Data needed from other services | Effect when those services stop |
-|---|---|---|
-| Authors | Books, genres and lendings | Authors keeps working with the last copies. |
-| Books | Authors, genres, lendings and reader interests | Books keeps working with the last copies. |
-| Genres | Books, lendings and reader interests | Genres keeps working with the last copies. |
-| Readers | Genres, books and lendings | Readers keeps working, but new accounts wait for Users/Auth. |
-| Lending | Books and readers | Lending keeps working with the last copies. |
-| Users/Auth | None for its own functions | New logins fail when Users/Auth itself stops. |
-
-### Technical Memos
-
-- [Authors microservice](Technical%20Memos/Authors_Microservice.md)
-
-## Step 6 — Sketch views and record decisions
-
-## Step 7 — Perform analysis of current design and review iteration goal and design objectives
-
-### Design Kanban
-
-| Not addressed | Partially addressed | Addressed in the design |
-|---|---|---|
-|  | AV1: an instance restarts without help, but its role is not available until then. |  |
-|  |  | AV2: queries use local copies. |
-|  |  | AV3: the outbox keeps the events. |
-|  |  | AV4: the new instance starts before the old one stops. |
-
-### Analysis — Iteration 1
-
-#### All services
-
-- **Goal:** the design keeps a failure in one role and recovers without help.
-- **Trade-off:** one instance per role uses less memory, but it cannot replace a stopped instance immediately.
-- **Risk:** the database servers and the broker have only one instance. A failure of a database server affects one role in every service that uses it.
-- **Risk:** the copies may be out of date while the broker is down. A command that depends on a copy, such as a new lending, may use old data.
-- **Verification:** the checks in the technical memo of each service will be run after the implementation.
-
-### Analysis — Iteration 2
-
-### Analysis — Iteration 3
-
-## Step 8 — Refine as necessary
-
-### All services
-
-- Decide if the database servers and the broker need a second instance.
+Make a lost copy unavailable for lending (AVAI-05). Continue with [Configurability](Configurability.md).
