@@ -1,0 +1,68 @@
+// Project 2 CD (ODSOFT 2-4): deploys the images built by Jenkinsfile.ci. Staging, load test, approval, prod.
+// Rollout: rolling, one service at a time with a health check and automatic rollback (deploy/p2/rollout.sh).
+pipeline {
+    agent any
+
+    options {
+        buildDiscarder(logRotator(numToKeepStr: '20'))
+        disableConcurrentBuilds()
+        timeout(time: 60, unit: 'MINUTES')
+    }
+
+    parameters {
+        string(name: 'IMAGE_TAG', defaultValue: '', description: 'Build number of the CI job whose images are deployed')
+        booleanParam(name: 'LOAD_TEST', defaultValue: true, description: 'Run the k6 smoke load in staging')
+        booleanParam(name: 'AUTO_PROD', defaultValue: false, description: 'Deploy to prod without asking')
+    }
+
+    stages {
+        stage('Check') {
+            steps {
+                script { if (!params.IMAGE_TAG) { error 'IMAGE_TAG is required' } }
+                sh 'docker compose version && chmod +x deploy/p2/rollout.sh'
+            }
+        }
+
+        stage('Deploy to staging') {
+            steps { sh "deploy/p2/rollout.sh staging ${params.IMAGE_TAG}" }
+        }
+
+        stage('Smoke test (staging)') {
+            steps {
+                sh 'curl -fsS http://localhost:18090/health'
+                // Real login through the gateway, then a read answered by a Q instance. Fails the stage unless the read answers 200 or 404.
+                sh '''
+                    TOKEN=$(curl -fsS -D - -o /dev/null http://localhost:18090/api/public/login -X POST \
+                        -H "Content-Type: application/json" -d '{"username":"demo@example.com","password":"DemoLocal!123"}' \
+                        | tr -d '\\r' | awk -F': ' 'tolower($1)=="authorization"{sub("Bearer ","",$2);print $2}')
+                    test -n "$TOKEN"
+                    # An empty catalog answers 404 by design; 401, 5xx or no answer mean the gateway, the JWT or a Q instance is broken.
+                    CODE=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOKEN" http://localhost:18090/api/books)
+                    echo "GET /api/books -> $CODE"
+                    test "$CODE" = 200 -o "$CODE" = 404
+                '''
+            }
+        }
+
+        stage('Load test (staging)') {
+            when { expression { params.LOAD_TEST } }
+            steps {
+                // The Project 1 script needs 3,000 seeded readers, which a fresh staging does not have.
+                sh 'k6 run -e BASE_URL=http://localhost:18090 -e RATE=20 -e DURATION=30s jenkins/p2/load-smoke.js'
+            }
+        }
+
+        stage('Approve prod') {
+            when { expression { !params.AUTO_PROD } }
+            steps {
+                timeout(time: 1, unit: 'HOURS') {
+                    input message: "Deploy ${params.IMAGE_TAG} to prod?", ok: 'Deploy'
+                }
+            }
+        }
+
+        stage('Deploy to prod') {
+            steps { sh "deploy/p2/rollout.sh prod ${params.IMAGE_TAG}" }
+        }
+    }
+}

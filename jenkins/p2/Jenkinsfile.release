@@ -1,0 +1,85 @@
+// Project 2 release (ODSOFT 2-5), Student C: progressive exposure of the lost-copy report (P2-FR3) with automatic revocation.
+// The code is already deployed by lms2-cd with the report switched off (dark launch). This job opens it step by step:
+// 0% (dark) -> 10% -> 50% -> 100% of the lendings. After every step it probes the environment; one failed probe sets 0% again (kill switch).
+// The switch is the admin endpoint PUT /api/lendings/loss-feature {"percent": n}.
+pipeline {
+    agent any
+
+    options {
+        buildDiscarder(logRotator(numToKeepStr: '20'))
+        disableConcurrentBuilds()
+        timeout(time: 30, unit: 'MINUTES')
+    }
+
+    parameters {
+        choice(name: 'ENVIRONMENT', choices: ['staging', 'prod'], description: 'Where the report is released')
+        string(name: 'STEPS', defaultValue: '10,50,100', description: 'Exposure steps in percent')
+        string(name: 'PROBES', defaultValue: '20', description: 'Probes after every step')
+        booleanParam(name: 'KILL', defaultValue: false, description: 'Only switch the report off (0%) and stop')
+    }
+
+    environment {
+        LIBRARIAN = credentials('lms2-librarian')   // user name and password of a librarian
+        ADMIN = credentials('lms2-admin')           // user name and password of the admin
+    }
+
+    stages {
+        stage('Release') {
+            steps {
+                script {
+                    def port = params.ENVIRONMENT == 'prod' ? 18100 : 18090
+                    env.BASE = "http://localhost:${port}"
+                    env.ADMIN_TOKEN = login(env.ADMIN_USR, env.ADMIN_PSW)
+                    env.LIB_TOKEN = login(env.LIBRARIAN_USR, env.LIBRARIAN_PSW)
+                    if (params.KILL) {
+                        expose(0)
+                        return
+                    }
+                    expose(0)   // always starts dark, so a repeated release starts from the same point
+                    for (step in params.STEPS.split(',')) {
+                        expose(step.trim() as int)
+                        if (!probe(params.PROBES as int)) {
+                            def off = sh(returnStatus: true, script: offCommand()) == 0
+                            error(off ? "Revoked: a probe failed at ${step}%. The report is off (0%)."
+                                      : "A probe failed at ${step}% and LendingC did not accept 0%. It exposes nothing while it is down and restarts at the configured 0%.")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    post {
+        failure { echo 'The release failed. Check that the report is at 0% with: curl -H "Authorization: Bearer <admin token>" $BASE/api/lendings/loss-feature' }
+    }
+}
+
+def login(user, password) {
+    return sh(returnStdout: true, script: """
+        curl -fsS -D - -o /dev/null ${env.BASE ?: 'http://localhost:18090'}/api/public/login -X POST -H 'Content-Type: application/json' \
+          -d '{"username":"${user}","password":"${password}"}' | tr -d '\\r' | awk -F': ' 'tolower(\$1)=="authorization"{sub("Bearer ","",\$2);print \$2}'
+    """).trim()
+}
+
+def offCommand() {
+    return 'set +x; curl -fsS -X PUT "$BASE/api/lendings/loss-feature" -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" -d \'{"percent": 0}\''
+}
+
+def expose(int percent) {
+    echo "Exposure ${percent}%"
+    // set +x and environment variables keep the tokens out of the console log.
+    sh 'set +x; curl -fsS -X PUT "$BASE/api/lendings/loss-feature" -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" -d \'{"percent": \'' + percent + '\'}\''
+}
+
+// True when every probe passes: the gateway is healthy, LendingC answers (its admin endpoint) and a Q instance answers a read.
+// An empty catalog answers 404 by design, so 404 is a good answer for the read.
+def probe(int count) {
+    for (int i = 0; i < count; i++) {
+        def lending = sh(returnStdout: true, script: 'set +x; curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $ADMIN_TOKEN" "$BASE/api/lendings/loss-feature"').trim()
+        def read = sh(returnStdout: true, script: 'set +x; curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $LIB_TOKEN" "$BASE/api/books"').trim()
+        def health = sh(returnStatus: true, script: 'curl -fsS "$BASE/health" >/dev/null')
+        if (lending != '200' || !(read in ['200', '404']) || health != 0) { return false }
+        sleep 3
+    }
+    return true
+}

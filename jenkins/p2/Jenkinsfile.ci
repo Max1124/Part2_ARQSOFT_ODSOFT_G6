@@ -1,0 +1,98 @@
+// Project 2 CI (ODSOFT 1): job on every push. Build, tests, contract tests, static analysis, mutation, images.
+// The stage "Contract tests" is the consumer-driven contract check (ARQSOFT 2.3): *ContractTest classes.
+pipeline {
+    agent any
+
+    options {
+        buildDiscarder(logRotator(numToKeepStr: '20'))
+        disableConcurrentBuilds()
+        timeout(time: 40, unit: 'MINUTES')
+    }
+
+    parameters {
+        booleanParam(name: 'RUN_MUTATION', defaultValue: true, description: 'Run PIT on the lost-copy saga (slow)')
+        booleanParam(name: 'BUILD_IMAGES', defaultValue: true, description: 'Build the container images (needs Docker on the agent)')
+        string(name: 'MUTATION_THRESHOLD', defaultValue: '70', description: 'Minimum % of killed mutations')
+    }
+
+    environment {
+        MVN = './mvnw -B'
+        TAG = "${env.BUILD_NUMBER}"
+        SAGA = 'pt.psoft.g1.psoftg1.lostcopy.*'
+    }
+
+    stages {
+        stage('Check tools') {
+            steps {
+                sh 'chmod +x mvnw jenkins/local/find-jdk17.sh'
+                // Finds a JDK 17 on macOS, Linux and the Azure VM (Lombok does not compile on newer JDKs).
+                script {
+                    env.JAVA_HOME = sh(returnStdout: true, script: 'jenkins/local/find-jdk17.sh').trim()
+                    env.PATH = "${env.JAVA_HOME}/bin:${env.PATH}"
+                }
+                sh 'java -version'
+            }
+        }
+
+        stage('Unit tests') {
+            steps {
+                sh "${MVN} clean test -Dtest='*Test,**/membershipclosure/*IT,!*ContractTest' -Dsurefire.reportsDirectory=target/surefire-reports-unit"
+            }
+            post {
+                always {
+                    junit testResults: 'target/surefire-reports-unit/*.xml', allowEmptyResults: true
+                    publishHTML(target: [reportDir: 'target/site/jacoco', reportFiles: 'index.html',
+                                         reportName: 'JaCoCo', keepAll: true, allowMissing: true, alwaysLinkToLastBuild: true])
+                }
+            }
+        }
+
+        stage('Contract tests') {
+            steps {
+                // Consumers' expectations in src/test/resources/contracts, checked against the real provider code.
+                sh "${MVN} test -Dtest='*ContractTest' -Dsurefire.reportsDirectory=target/surefire-reports-contract"
+            }
+            post {
+                always {
+                    junit testResults: 'target/surefire-reports-contract/*.xml', allowEmptyResults: true
+                    archiveArtifacts artifacts: 'src/test/resources/contracts/**', allowEmptyArchive: true
+                }
+            }
+        }
+
+        stage('Static analysis') {
+            steps {
+                // SpotBugs never fails the build by itself (pom); the report is kept for review.
+                sh "${MVN} compile spotbugs:spotbugs"
+            }
+            post {
+                always { archiveArtifacts artifacts: 'target/spotbugsXml.xml', allowEmptyArchive: true }
+            }
+        }
+
+        stage('Mutation tests') {
+            when { expression { params.RUN_MUTATION } }
+            steps {
+                sh "${MVN} test-compile org.pitest:pitest-maven:mutationCoverage -DtargetClasses='${SAGA}' -DtargetTests='${SAGA}' -DmutationThreshold=${params.MUTATION_THRESHOLD} -DreportsDirectory=target/pit-reports-p2 -DoutputFormats=HTML,XML"
+            }
+            post {
+                always {
+                    publishHTML(target: [reportDir: 'target/pit-reports-p2', reportFiles: 'index.html',
+                                         reportName: 'PIT (lost-copy saga)', keepAll: true, allowMissing: true, alwaysLinkToLastBuild: true])
+                }
+            }
+        }
+
+        stage('Package') {
+            steps { sh "${MVN} package -DskipTests" }
+        }
+
+        stage('Container images') {
+            when { expression { params.BUILD_IMAGES } }
+            steps {
+                sh "docker build --target domain -t part2-lms-domain:${TAG} ."
+                sh "docker build --target users -t part2-lms-users:${TAG} ."
+            }
+        }
+    }
+}
