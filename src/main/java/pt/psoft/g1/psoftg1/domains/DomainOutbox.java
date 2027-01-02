@@ -3,6 +3,8 @@ package pt.psoft.g1.psoftg1.domains;
 import jakarta.persistence.*;
 import lombok.*;
 
+/** The index finds the few events that are waiting. Without it, each check reads the whole history. */
+@Table(indexes = @Index(name = "outbox_waiting", columnList = "published, revision"))
 @Entity @Getter @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class DomainOutbox {
     @Id private String id;

@@ -295,7 +295,7 @@ export function handleSummary(summary) {
     text += `Highest good throughput: **${good.throughput.toFixed(1)} requests/s**. 25% more is ${(good.throughput * 1.25).toFixed(1)} requests/s.\n`;
     if (firstBad < 0) text += 'No step went over the limits, so the real limit is higher. Use higher rates.\n';
   }
-  const shown = [...new Set([0, good ? good.step - 1 : 0])];
+  const shown = __ENV.SHOW_ALL === '1' ? RATES.map((_, i) => i) : [...new Set([0, good ? good.step - 1 : 0])];
   shown.forEach(i => {
     text += `\n## Operations at ${RATES[i]} req/s\n\n| Operation | Requests | Median (ms) | 95th percentile (ms) | Failed |\n|---|---|---|---|---|\n`;
     reported.forEach(op => {

@@ -1,0 +1,4 @@
+# Puts the monolith in the same group as the microservices, so both have the same CPU limit and the same measurement.
+services:
+  monolith:
+    cgroup_parent: lmstest.slice

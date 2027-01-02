@@ -1,6 +1,6 @@
 # Performance tests
 
-These tests measure the monolith, to find Y and the baseline for PF1 and PF2. The same script can test the microservices later through `BASE_URL`.
+These tests measure the monolith, to find Y and the baseline for PF1 and PF2, and [compare it with the microservices](#compare-with-the-microservices).
 
 You need Docker and k6. Run every command from this folder.
 
@@ -52,8 +52,32 @@ k6 run -e CHECK=1 k6/tests.js
 | `MAX_VUS` | `300` | Requests that can wait at the same time |
 | `SHOW_ERRORS` | off | `1` prints every failed request |
 | `BASE_URL` | `http://localhost:18080` | System to test |
+| `SHOW_ALL` | off | `1` reports the operations of every step |
 
 The variables `LMS_CPUS`, `LMS_MEMORY` and `MOCK_DELAY_MS` change the hardware and the delay of the mocks. Set them before `docker compose up`.
+
+## Compare with the microservices
+
+```powershell
+powershell -ExecutionPolicy Bypass -File performance/to-be.ps1
+```
+
+It takes about 2h15, or 1 hour with `-Runs 1`. It needs the image `lms-monolith:as-is`, which `as-is.ps1` creates, and at least 8 GB of memory in Docker. The result is `results/to-be-summary.md`.
+
+To give more memory to Docker on Windows, close Docker Desktop, write this in the file `.wslconfig` of your user folder, run `wsl --shutdown`, and open Docker Desktop again:
+
+```
+[wsl2]
+memory=10GB
+```
+
+When only the microservices change, `-MonolithReports <report names>` uses the monolith reports of the same day, and saves time.
+
+The two systems run one at a time, first one and then the other in each run:
+
+- **Same data.** `microservices/prepare.sh` copies the test database of the monolith to the 12 databases, and `microservices/service.sql` changes each copy to what its process has: only its own passwords and photos, and the history of its events.
+- **Same CPU.** All the containers of the microservices, with the gateway and RabbitMQ, share 2 CPUs (`microservices/cpu.sh`). The memory is not limited. It is recorded, because it is part of the cost.
+- **Same day.** The monolith is measured again, because its results change with the state of the computer and with the date.
 
 ## Before trusting the results
 
@@ -68,6 +92,8 @@ The variables `LMS_CPUS`, `LMS_MEMORY` and `MOCK_DELAY_MS` change the hardware a
 
 ```powershell
 docker compose down -v
+docker compose -p lms-performance-control down -v
+docker compose -f microservices/compose.yaml down -v
 ```
 
 This also deletes the test data, which is created again on the next start.

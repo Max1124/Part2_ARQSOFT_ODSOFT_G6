@@ -1,0 +1,66 @@
+-- Turns a copy of the monolith test database into the database of one process. prepare.sh defines @SERVICE and @QUERY.
+-- The rows are the same. What changes is who owns them, and the history of events that each process keeps.
+CREATE LOCAL TEMPORARY TABLE AGGREGATE AS
+SELECT 'users' OWNER, 'user' KIND, 1 POSITION, USER_ID ID, JSON_OBJECT('user_id': USER_ID, 'dtype': DTYPE, 'version': VERSION,
+       'username': USERNAME, 'name': NAME, 'enabled': ENABLED, 'roles': JSON_ARRAY(
+           CASE USER_ID WHEN 1 THEN 'LIBRARIAN' WHEN 2 THEN 'ADMIN' ELSE 'READER' END)) DATA
+FROM T_USER
+UNION ALL
+SELECT 'authors', 'author', 1, AUTHOR_NUMBER, JSON_OBJECT('author_number': AUTHOR_NUMBER, 'version': VERSION, 'name': NAME, 'bio': BIO)
+FROM AUTHOR
+UNION ALL
+SELECT 'genres', 'genre', 1, PK, JSON_OBJECT('pk': PK, 'genre': GENRE) FROM GENRE
+UNION ALL
+SELECT 'books', 'book', 1, PK, JSON_OBJECT('pk': PK, 'isbn': ISBN, 'title': TITLE, 'description': DESCRIPTION, 'version': VERSION,
+       'genre_pk': GENRE_PK, 'authors': (SELECT JSON_ARRAYAGG(AUTHORS_AUTHOR_NUMBER) FROM BOOK_AUTHORS WHERE BOOK_PK = PK) FORMAT JSON)
+FROM BOOK
+UNION ALL
+SELECT 'readers', 'reader', 1, PK, JSON_OBJECT('pk': PK, 'reader_user_id': READER_USER_ID, 'reader_number': READER_NUMBER,
+       'birth_date': CAST(BIRTH_DATE AS VARCHAR), 'phone_number': PHONE_NUMBER, 'gdpr_consent': GDPR_CONSENT,
+       'marketing_consent': MARKETING_CONSENT, 'third_party_sharing_consent': THIRD_PARTY_SHARING_CONSENT,
+       'notification_webhook_url': NOTIFICATION_WEBHOOK_URL, 'version': VERSION,
+       'interests': (SELECT JSON_ARRAYAGG(INTEREST_LIST_PK) FROM READER_DETAILS_INTEREST_LIST WHERE READER_DETAILS_PK = PK) FORMAT JSON,
+       'channels': JSON_ARRAY('email'))
+FROM READER_DETAILS
+UNION ALL
+SELECT 'lending', 'lending', 1, PK, JSON_OBJECT('pk': PK, 'lending_number': LENDING_NUMBER, 'book_pk': BOOK_PK,
+       'reader_details_pk': READER_DETAILS_PK, 'start_date': CAST(START_DATE AS VARCHAR), 'limit_date': CAST(LIMIT_DATE AS VARCHAR),
+       'returned_date': CAST(RETURNED_DATE AS VARCHAR), 'commentary': COMMENTARY, 'renewals': RENEWALS,
+       'fine_value_per_day_in_cents': FINE_VALUE_PER_DAY_IN_CENTS, 'version': VERSION)
+FROM LENDING
+UNION ALL
+SELECT 'lending', 'fine', 2, PK, JSON_OBJECT('pk': PK, 'lending_pk': LENDING_PK, 'cents_value': CENTS_VALUE,
+       'fine_value_per_day_in_cents': FINE_VALUE_PER_DAY_IN_CENTS)
+FROM FINE;
+
+CREATE LOCAL TEMPORARY TABLE EVENT AS
+SELECT OWNER, KIND, ID, REVISION, 'seed-' || OWNER || '-' || REVISION EVENT_ID,
+       CAST(JSON_OBJECT('schemaVersion': 1, 'eventId': 'seed-' || OWNER || '-' || REVISION, 'owner': OWNER, 'kind': KIND,
+            'aggregateId': ID, 'revision': REVISION, 'deleted': FALSE, 'data': DATA FORMAT JSON) AS VARCHAR) PAYLOAD
+FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY OWNER ORDER BY POSITION, ID) REVISION FROM AGGREGATE);
+
+-- A C publishes its own events and receives the others. A Q receives all of them.
+INSERT INTO DOMAIN_OUTBOX(ID, REVISION, ROUTING_KEY, PAYLOAD, PUBLISHED)
+SELECT EVENT_ID, REVISION, OWNER || '.' || KIND || '.changed.v1', PAYLOAD, TRUE FROM EVENT WHERE OWNER = @SERVICE AND NOT @QUERY;
+INSERT INTO DOMAIN_INBOX(ID, PAYLOAD, APPLIED, RECEIVED_AT)
+SELECT EVENT_ID, PAYLOAD, TRUE, REVISION FROM EVENT WHERE OWNER <> @SERVICE OR @QUERY;
+INSERT INTO DOMAIN_OFFSET(ID, REVISION)
+SELECT OWNER || ':' || KIND || ':' || ID, REVISION FROM EVENT WHERE OWNER <> @SERVICE OR @QUERY;
+DELETE FROM DOMAIN_SEQUENCE;
+INSERT INTO DOMAIN_SEQUENCE(ID, NEXT_VALUE) SELECT 1, COUNT(*) FROM DOMAIN_OUTBOX;
+INSERT INTO DOMAIN_SNAPSHOT_STATE(OWNER) SELECT DISTINCT OWNER FROM EVENT WHERE @QUERY;
+
+-- GenresC knows who uses each genre.
+INSERT INTO GENRE_REFERENCE(ID, OWNER, AGGREGATE_KEY, GENRE_ID, SOURCE_VERSION)
+SELECT 'books:' || ISBN || ':' || GENRE_PK, 'books', ISBN, GENRE_PK, VERSION FROM BOOK WHERE @SERVICE = 'genres' AND NOT @QUERY
+UNION ALL
+SELECT 'readers:' || READER_NUMBER || ':' || INTEREST_LIST_PK, 'readers', READER_NUMBER, INTEREST_LIST_PK, VERSION
+FROM READER_DETAILS JOIN READER_DETAILS_INTEREST_LIST ON READER_DETAILS_PK = PK WHERE @SERVICE = 'genres' AND NOT @QUERY;
+
+-- Only UsersC has passwords, and only the C of the owner knows the photos.
+UPDATE T_USER SET PASSWORD = 'CREDENTIALS_OWNED_BY_USERS_SERVICE' WHERE @SERVICE <> 'users' OR @QUERY;
+UPDATE AUTHOR SET PHOTO_ID = NULL WHERE @SERVICE <> 'authors' OR @QUERY;
+UPDATE BOOK SET PHOTO_ID = NULL WHERE @SERVICE <> 'books' OR @QUERY;
+UPDATE READER_DETAILS SET PHOTO_ID = NULL WHERE @SERVICE <> 'readers' OR @QUERY;
+ANALYZE;
+SHUTDOWN COMPACT;

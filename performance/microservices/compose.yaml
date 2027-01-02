@@ -1,0 +1,120 @@
+# The 12 processes of the microservices, with the same test data and the same fake external services as the monolith.
+# ../to-be.ps1 uses this file. All containers, except prepare and mocks, belong to one group with one CPU limit (cpu.sh).
+name: lms-performance-microservices
+
+x-limited: &limited
+  # Only the names that end in .slice work in every Docker. cpus: 2 is what each Java process sees.
+  cgroup_parent: lmstest.slice
+  cpus: 2
+
+x-service: &service
+  <<: *limited
+  image: lms-microservices-domain:performance
+  # With less than 1792 MB, Java chooses its simplest garbage collector, as it does in the monolith.
+  mem_limit: 700m
+  entrypoint: [sh, /setup/start.sh]
+  volumes: ['data:/data', './:/setup:ro']
+  depends_on:
+    rabbitmq: {condition: service_healthy}
+    mocks: {condition: service_healthy}
+  healthcheck:
+    test: [CMD, curl, -fsS, 'http://localhost:8080/api/system/health']
+    interval: 30s    # the checks also use the 2 CPUs
+    timeout: 10s
+    retries: 10
+    start_period: 600s
+    start_interval: 3s
+
+x-environment: &environment
+  RABBITMQ_PASSWORD: performance
+  JAVA_TOOL_OPTIONS: -Xms64m -Xmx256m    # the same as in ../../compose.yaml
+  SPRING_DATASOURCE_USERNAME: lms
+  SPRING_DATASOURCE_PASSWORD: lms
+  BIBLIOGRAPHIC_GOOGLE_BOOKS_URL: http://mocks:8000/google
+  BIBLIOGRAPHIC_OPEN_LIBRARY_URL: http://mocks:8000/open-library
+  NOTIFICATION_CHANNELS: email,sms,webhook
+  NOTIFICATION_CHECK_CRON: '-'
+
+services:
+  # Creates the test data. It runs alone, before the others: docker compose run --rm prepare
+  prepare:
+    profiles: [prepare]
+    image: lms-microservices-users:performance
+    build: {context: ../.., target: users}
+    entrypoint: [sh, /setup/prepare.sh]
+    volumes: ['data:/data', './:/setup:ro', '../data:/monolith:ro', '../../uploads-psoft-g1:/photos:ro']
+    environment:
+      SPRING_PROFILES_ACTIVE: loadtest
+      SPRING_DATASOURCE_USERNAME: lms
+      SPRING_DATASOURCE_PASSWORD: lms
+      FILE_UPLOAD_DIR: /data/uploads
+      NOTIFICATION_CHECK_CRON: '-'
+
+  mocks:
+    image: node:22-alpine
+    command: [node, /mocks/server.js]
+    volumes: ['../mocks:/mocks:ro', 'data:/data:ro']
+    networks: {default: {aliases: [api.api-ninjas.com]}}
+    healthcheck:
+      test: [CMD, wget, -qO-, http://127.0.0.1:8000/health]
+      interval: 2s
+      retries: 15
+
+  rabbitmq:
+    <<: *limited
+    image: rabbitmq:3.13-management
+    environment: {RABBITMQ_DEFAULT_USER: lms, RABBITMQ_DEFAULT_PASS: performance}
+    healthcheck:
+      test: [CMD, rabbitmq-diagnostics, -q, check_port_connectivity]
+      interval: 60s
+      timeout: 20s
+      retries: 10
+      start_period: 120s
+      start_interval: 3s
+
+  books-c:
+    <<: *service
+    build: {context: ../.., target: domain}
+    environment: {<<: *environment, DOMAIN_NAME: books, LMS_ROLE: command}
+  books-q: {<<: *service, environment: {<<: *environment, DOMAIN_NAME: books, LMS_ROLE: query}}
+  authors-c: {<<: *service, environment: {<<: *environment, DOMAIN_NAME: authors, LMS_ROLE: command}}
+  authors-q: {<<: *service, environment: {<<: *environment, DOMAIN_NAME: authors, LMS_ROLE: query}}
+  genres-c: {<<: *service, environment: {<<: *environment, DOMAIN_NAME: genres, LMS_ROLE: command}}
+  genres-q: {<<: *service, environment: {<<: *environment, DOMAIN_NAME: genres, LMS_ROLE: query}}
+  readers-c: {<<: *service, environment: {<<: *environment, DOMAIN_NAME: readers, LMS_ROLE: command}}
+  readers-q: {<<: *service, environment: {<<: *environment, DOMAIN_NAME: readers, LMS_ROLE: query}}
+  lending-c: {<<: *service, environment: {<<: *environment, DOMAIN_NAME: lending, LMS_ROLE: command}}
+  lending-q: {<<: *service, environment: {<<: *environment, DOMAIN_NAME: lending, LMS_ROLE: query}}
+  users-c:
+    <<: *service
+    image: lms-microservices-users:performance
+    environment: {<<: *environment, DOMAIN_NAME: users, LMS_ROLE: command}
+  users-q: {<<: *service, environment: {<<: *environment, DOMAIN_NAME: users, LMS_ROLE: query}}
+
+  gateway:
+    <<: *limited
+    image: nginx:1.27-alpine
+    ports: ['127.0.0.1:18081:80']
+    volumes: ['../../microservices/nginx.conf:/etc/nginx/conf.d/default.conf:ro']
+    depends_on:
+      books-c: {condition: service_healthy}
+      books-q: {condition: service_healthy}
+      authors-c: {condition: service_healthy}
+      authors-q: {condition: service_healthy}
+      genres-c: {condition: service_healthy}
+      genres-q: {condition: service_healthy}
+      readers-c: {condition: service_healthy}
+      readers-q: {condition: service_healthy}
+      lending-c: {condition: service_healthy}
+      lending-q: {condition: service_healthy}
+      users-c: {condition: service_healthy}
+      users-q: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1/health']
+      interval: 30s
+      retries: 10
+      start_period: 60s
+      start_interval: 2s
+
+volumes:
+  data:

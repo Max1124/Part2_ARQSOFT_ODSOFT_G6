@@ -94,17 +94,26 @@ def answered_by(headers):
 def same_answers(service, paths, token=None):
     """C and Q have different databases, so equal answers mean that the events carried everything."""
     for path in paths:
-        # The same Host, because the links and the ETag of the answers contain it.
-        answers = [call('GET', 'http://' + service + role + ':8080' + path, headers={'Host': 'gateway'}, token=token)
-                   for role in ('-c', '-q')]
-        bodies = [body for _, _, body in answers]
-        if path.split('?')[0].endswith(('/top5', '/top5ByGenre', '/suggestions')):
+        name = path.split('?')[0]
+        ranking = name.endswith(('/top5', '/top5ByGenre', '/suggestions'))
+
+        def equal():
+            # The same Host, because the links and the ETag of the answers contain it.
+            answers = [call('GET', 'http://' + service + role + ':8080' + path, headers={'Host': 'gateway'}, token=token)
+                       for role in ('-c', '-q')]
+            if not answers[0][0] == answers[1][0] == 200:
+                return False
+            bodies = [body for _, _, body in answers]
             # The rankings do not define an order for equal values, so only the size is compared.
-            check(answers[0][0] == answers[1][0] == 200 and len(items(bodies[0])) == len(items(bodies[1])),
-                  'C and Q give rankings of the same size: ' + path)
-            continue
-        check(answers[0][0] == answers[1][0] == 200 and bodies[0] == bodies[1] and answers[0][1]['ETag'] == answers[1][1]['ETag'],
-              'C and Q give the same answer: ' + path)
+            return (len(items(bodies[0])) == len(items(bodies[1])) if ranking
+                    else bodies[0] == bodies[1] and answers[0][1]['ETag'] == answers[1][1]['ETag'])
+
+        text = 'C and Q give ' + ('rankings of the same size: ' if ranking else 'the same answer: ') + path
+        # Q keeps these answers for one minute (ReportCache), so they can take that time to be equal.
+        if ranking or name.endswith(('/lendings/avgDuration', 'LastTwelveMonths', 'PerMonth')):
+            eventually(equal, text)
+        else:
+            check(equal(), text)
 
 
 def new_book(genre, title):
